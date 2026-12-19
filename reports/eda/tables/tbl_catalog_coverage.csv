@@ -1,0 +1,4 @@
+catalogo,codigos_dataset,codigos_catalogo,codigos_cubiertos,codigos_faltantes,pct_cobertura
+CIE-10,3648,39873,3646,"U08.9,U09.9",99.9452
+CIE-9,903,4646,903,,100.0
+IR-GRD v3.1,526,1095,526,,100.0

@@ -1,0 +1,23 @@
+# Copia anidada del proyecto (no se versiona)
+/proyecto1-2026/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Entorno virtual
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Entregables bloqueados por el usuario
+MSI608 Proyecto 1 2026.docx
+/MSI608-Presentacion.pptx
+
+# Logs
+logs/

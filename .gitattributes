@@ -1,0 +1,10 @@
+# El CSV se versiona tal cual: se preservan bytes y SHA-256 (sin conversión de EOL)
+dataset/*.csv -text
+
+# Binarios
+*.png binary
+*.xlsx binary
+*.pptx binary
+
+# Notebooks con EOL LF
+*.ipynb text eol=lf

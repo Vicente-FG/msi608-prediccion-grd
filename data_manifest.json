@@ -1,0 +1,33 @@
+{
+  "description": "Integridad de los archivos de dataset/ (solo lectura, no se modifican).",
+  "hash_algorithm": "sha256",
+  "files": {
+    "dataset_elpino.csv": {
+      "path": "dataset/dataset_elpino.csv",
+      "sha256": "9817def946cf671c1d1c22f54b9cbaf50bcffd314a12e84c7b0b63b6d20fdfbe",
+      "bytes": 15286606,
+      "rows": 14561,
+      "columns": 68
+    },
+    "CIE-10.xlsx": {
+      "path": "dataset/CIE-10.xlsx",
+      "sha256": "c2268cfdcae65a4b79943e88f80fc22f42cd565a67004c6e7f2f04691d89e1c7",
+      "bytes": 1680916
+    },
+    "CIE-9.xlsx": {
+      "path": "dataset/CIE-9.xlsx",
+      "sha256": "77ca671804dc3cce37dbb0ec1fb0e2640d71e1b3cba07dd638e1a53eb489afc2",
+      "bytes": 182615
+    },
+    "IR-GRD V3.1 CON PRECIOS FONASA 2016.xlsx": {
+      "path": "dataset/IR-GRD V3.1 CON PRECIOS FONASA 2016.xlsx",
+      "sha256": "8c9b5a5e5e00364e556c522ebc8a847fbb30afaaa42d864ccceb21345e367640",
+      "bytes": 80573
+    },
+    "Tablas maestras bases GRD.xlsx": {
+      "path": "dataset/Tablas maestras bases GRD.xlsx",
+      "sha256": "1b2bc20537bda959c2e72bfab4a01c7dfebb3455f1c19c2ee22b378ce43201aa",
+      "bytes": 53385
+    }
+  }
+}

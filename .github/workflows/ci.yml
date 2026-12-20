@@ -1,0 +1,47 @@
+# CI del proyecto MSI608: suite de pruebas en cada push y pull request a main.
+#
+# Notas de portabilidad (no verificadas en ubuntu):
+#  * requirements.txt fue resuelto en Windows con Python 3.12.10 (pines exactos con `==`).
+#    Se espera que existan wheels manylinux para esas versiones, pero NO se verificó la
+#    instalación en ubuntu-latest. Si algún pin falla aquí, hay que revisar ese pin en un
+#    follow-up explícito en vez de cambiarlo a ciegas.
+#  * LightGBM necesita OpenMP: las imágenes ubuntu-latest incluyen libgomp1. Si el import
+#    de lightgbm fallara, añadir antes de las pruebas:
+#        sudo apt-get update && sudo apt-get install -y libgomp1
+#  * Las pruebas leen dataset/dataset_elpino.csv y validan su SHA-256 (grd/data.py).
+#    .gitattributes marca `dataset/*.csv -text`, así que el CSV se descarga byte a byte
+#    y la validación de integridad se cumple también en Linux.
+#  * No se usan secretos ni credenciales.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m pytest -q

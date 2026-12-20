@@ -4,7 +4,7 @@ Course project for **MSI608 (Tópico de Especialidad en Ciencia de Datos)** at U
 **GRD** (Grupo Relacionado por el Diagnóstico, IR-GRD v3.1) of a hospital discharge from its coded data
 (ICD-10 diagnoses, ICD-9-MC procedures, age and sex).
 
-- Repository: `<REPO_URL>` *(not published yet — no remote configured)*
+- Repository: https://github.com/Vicente-FG/msi608-prediccion-grd *(public, branch `main`)*
 - Paper (IEEE Access): sources in `docs/paper/` — Overleaf: `<OVERLEAF_URL>` *(pending)*
 - Final model: `models/final/hierarchical_model.joblib` + `models/final/metadata.json`
 

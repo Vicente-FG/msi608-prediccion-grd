@@ -1,0 +1,78 @@
+\documentclass{ieeeaccess}
+% Official IEEE Access kit (13 May 2026): ieeeaccess.cls, IEEEtran.cls, IEEEtran.bst,
+% spotcolor.sty, logo.png, notaglinelogo.png, bullet.png and the T1 fonts, copied in
+% docs/paper/template/ and flattened at the root of overleaf_upload.zip.
+% Compiler: pdfLaTeX + BibTeX (the class calls \pdfmapfile, so XeLaTeX/LuaLaTeX do not work).
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+
+\makeatletter
+\AtBeginDocument{\DeclareMathVersion{bold}
+\SetSymbolFont{operators}{bold}{T1}{times}{b}{n}
+\SetSymbolFont{NewLetters}{bold}{T1}{times}{b}{it}
+\SetMathAlphabet{\mathrm}{bold}{T1}{times}{b}{n}
+\SetMathAlphabet{\mathit}{bold}{T1}{times}{b}{it}
+\SetMathAlphabet{\mathbf}{bold}{T1}{times}{b}{n}
+\SetMathAlphabet{\mathtt}{bold}{OT1}{pcr}{b}{n}
+\SetSymbolFont{symbols}{bold}{OMS}{cmsy}{b}{n}
+\renewcommand\boldmath{\@nomath\boldmath\mathversion{bold}}}
+\makeatother
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\history{Date of publication xxxx 00, 0000, date of current version xxxx 00, 0000.}
+\doi{10.1109/ACCESS.XXXXXXX}
+
+\title{Two-Level Gradient Boosting for Predicting the Diagnosis-Related Group of Hospital Discharges from Coded Administrative Data}
+
+\author{[Author 1]\authorrefmark{1}, [Author 2]\authorrefmark{1}, AND [Author 3]\authorrefmark{2}}
+
+\address[1]{[Department, Institution 1, City, Country] (e-mail: author1@example.org)}
+\address[2]{[Department, Institution 2, City, Country] (e-mail: author3@example.org)}
+
+\tfootnote{[Support and funding information to be completed by the authors.]}
+
+\markboth{[Author 1] \headeretal: Predicting the DRG from coded administrative data}
+{[Author 1] \headeretal: Predicting the DRG from coded administrative data}
+
+\corresp{Corresponding author: [Author 1] (e-mail: author1@example.org).}
+
+\begin{abstract}
+Diagnosis-related groups (DRGs) classify hospital discharges by diagnosis, procedure and severity, and in Chile they drive hospital payment through the national health fund. This study predicts the complete six-digit DRG code of a discharge from routinely coded administrative data only: 35 ICD-10 diagnosis slots, 30 ICD-9-CM procedure slots, age and sex. The dataset contains 14,561 discharges, 526 codes, 210 families and three severity levels, with an extremely unbalanced distribution: the most frequent code covers 5.58\% of the discharges and 76 codes appear once. We formulate the task as a two-level chained classification: a LightGBM model estimates the family (210 classes) and a second one estimates the severity (3 classes) conditioned on the family; the final code is the argmax of the product over the five most probable families, restricted to the 526 observed family--severity pairs, so the model never returns a non-existent code. Validation uses a grouped stratified five-fold partition with the hash of the input vector as group, and one fold is evaluated only once. On the 2,910 held-out discharges the model reaches a family accuracy of 0.837, a family macro-F1 of 0.464, a severity macro-F1 of 0.910, an exact match of 0.782 on the full code, a top-3 accuracy of 0.899 and a mean absolute error of 0.0885 on the relative weight used for payment, against 0.670 exact match for a flat 526-class LightGBM. Because the grouper derives the code from the same inputs, the model reproduces the grouper instead of predicting at admission.
+\end{abstract}
+
+\begin{keywords}
+Administrative health data, case-mix, diagnosis-related groups, gradient boosting, hierarchical classification, ICD-10, machine learning, severity.
+\end{keywords}
+
+\titlepgskip=-21pt
+
+\maketitle
+
+\input{sections/01_introduction.tex}
+\input{sections/02_related_work.tex}
+\input{sections/03_materials_methods.tex}
+\input{sections/04_data_analysis.tex}
+\input{sections/05_results.tex}
+\input{sections/06_limitations.tex}
+\input{sections/07_conclusion.tex}
+
+\section*{Data and Code Availability}
+\label{sec:availability}
+The code, the configuration files and the tables and figures of this study are available at \url{https://github.com/Vicente-FG/msi608-prediccion-grd}, and the manuscript sources at \url{<OVERLEAF_URL>}. The dataset has no personal identifiers, dates or patient identifiers; the combination of codes, age and sex is a quasi-identifier and must not be used for re-identification.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\EOD
+
+\end{document}

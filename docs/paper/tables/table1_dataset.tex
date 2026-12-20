@@ -1,0 +1,31 @@
+\begin{table}[t]
+\caption{Dataset and data-quality summary, verified on the 14,561 discharges. Diagnosis slots are ICD-10 and procedure slots ICD-9-CM; the relative weight is \emph{Peso v31}.}
+\label{tab:dataset}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lr}
+\toprule
+Item & Value \\
+\midrule
+Rows $\times$ columns & 14,561 $\times$ 68 \\
+Diagnosis / procedure slots & 35 / 30 \\
+Unique ICD-10 / ICD-9-CM & 3,648 / 903 \\
+GRD / families / severities & 526 / 210 / 3 \\
+Severity 1 / 2 / 3 (rows) & 7,314 / 3,451 / 3,796 \\
+Families with $\geq$2 severities & 178 of 210 \\
+\multicolumn{2}{l}{Family size 1/2--5/6--20/21--100/$>$100: 21/31/58/63/37} \\
+Most frequent code (146101) & 813 rows (5.58\%) \\
+Codes with 1 example / $<$5 & 76 / 199 \\
+Empty diagnosis / procedure cells & 405,175 / 244,370 \\
+Rows at procedure / diagnosis cap & 1,063 / 28 \\
+Age: mean / median / range & 39.4 / 36 / 0--121 \\
+Rows with age 0 / above 90 & 1,395 / 99 \\
+Sex: female / male & 9,617 / 4,944 \\
+Input vectors / single GRD & 14,405 / 14,394 \\
+Ambiguous vectors (rows) & 11 (126) \\
+IR-GRD v3.1 coverage & 526 of 1,095 codes \\
+Weight: min / median / max & 0 / 0.637 / 12.3925 \\
+\bottomrule
+\end{tabular}
+\end{table}

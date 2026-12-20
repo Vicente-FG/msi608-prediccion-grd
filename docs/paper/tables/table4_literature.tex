@@ -1,0 +1,19 @@
+\begin{table*}[t]
+\caption{Comparison with published studies. Settings, grouper versions, label granularity and metrics differ, so the values are not directly comparable.}
+\label{tab:literature}
+\centering
+\footnotesize
+\begin{tabular}{p{2.2cm}p{2.9cm}p{2.9cm}p{2.5cm}p{3.4cm}}
+\toprule
+Study & Setting and data & Task and granularity & Models & Metric and key result \\
+\midrule
+Zhang et al. (2026) \cite{zhang2026intelligent} & China; 134,189 patients, 57 DRG categories & DRG classification from structured records & ELGWO-LightGBM, XGBoost, CatBoost, TabNet & Accuracy 0.9858, F1 0.9856 \\
+Nugroho et al. (2026) \cite{nugroho2026inacbg} & Indonesia; 165,391 episodes, INA-CBG groups & Case-mix reconstruction from routine ICD-10 and ICD-9-CM codes & Multinomial logistic, random forest, LightGBM, XGBoost & Macro-F1 0.8738 (logistic) \\
+Wang et al. (2024) \cite{wang2024drgllama} & USA; MIMIC-IV, 236,192 discharge summaries, 738 MS-DRG & DRG prediction from clinical text & LLaMA-7B/13B with LoRA & Macro-F1 0.327, top-1 52.0\%; two-label split 67.8\%/67.5\% \\
+Liu et al. (2021) \cite{liu2021drggrouping} & China; 2 million simulated and 1,062 real cases & Data-based DRG grouping instead of the expert grouper & CART rules and multiclass classifiers & Kappa above 0.6 on real cases \\
+Islam et al. (2021) \cite{islam2021deepdrg} & Taiwan; 81,486 patients, 128,105 episodes & Principal diagnosis for DRG assignment & Gated recurrent unit, artificial neural network & F1 0.73 (GRU), micro-AUROC 0.99 \\
+Cid et al. (2024) \cite{cid2024lecciones} & Chile; national GRD implementation, 2001--2023 & Policy analysis of GRD-based payment & Narrative review and k-means clustering & Predefined hospital clusters were not homogeneous \\
+This work & Chile; 14,561 discharges, 526 GRD and 210 families & Full six-digit GRD from coded administrative data & Chained LightGBM with a valid-pair product rule & Exact match 0.782, combined macro-F1 0.450, severity macro-F1 0.910, weight MAE 0.0885 \\
+\bottomrule
+\end{tabular}
+\end{table*}

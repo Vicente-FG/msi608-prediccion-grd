@@ -1,0 +1,17 @@
+\begin{table}[t]
+\caption{Feature ablation, trained on folds 1--3 and evaluated on fold 4. Family F1 is the family macro-F1 and weight MAE the MAE of the relative weight.}
+\label{tab:ablation}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+Blocks & Features & Family F1 & Exact match & Weight MAE \\
+\midrule
+F0 numeric & 8 & 0.043 & 0.175 & 0.528 \\
+F2 +codes & 3,825 & 0.343 & 0.670 & 0.134 \\
+F3 +principal & 5,482 & 0.366 & 0.708 & 0.128 \\
+F4 +chapters & 5,624 & 0.445 & 0.746 & 0.105 \\
+\bottomrule
+\end{tabular}
+\end{table}

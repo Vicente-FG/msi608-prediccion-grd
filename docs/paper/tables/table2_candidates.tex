@@ -1,0 +1,18 @@
+\begin{table*}[t]
+\caption{Candidate comparison under the same protocol. Cross-validation (CV) values are means $\pm$ standard deviations over the four development folds; test values come from the held-out fold 0 ($n=2{,}910$). B1 and C1 are flat models over the 526 classes; fam.\ F1 is the family macro-F1, sev.\ F1 the severity macro-F1 of the cascade read-out, top-3 the top-3 accuracy of the full GRD and wMAE the MAE of the relative weight.}
+\label{tab:candidates}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccc}
+\toprule
+Model & CV fam.\ F1 & CV exact & Test fam.\ F1 & Test sev.\ F1 & Test exact & Test top-3 & Test wMAE \\
+\midrule
+B0 dummy & 0.001 $\pm$ 0.000 & 0.056 $\pm$ 0.003 & 0.001 & 0.223 & 0.054 & 0.084 & 0.512 \\
+B1 logistic, balanced & 0.507 $\pm$ 0.008 & 0.643 $\pm$ 0.015 & \textbf{0.539} & 0.762 & 0.669 & 0.863 & 0.134 \\
+B2 decision tree & 0.402 $\pm$ 0.011 & 0.614 $\pm$ 0.011 & 0.416 & 0.728 & 0.632 & 0.634 & 0.174 \\
+C1 flat LightGBM & 0.395 $\pm$ 0.009 & 0.645 $\pm$ 0.010 & 0.426 & 0.766 & 0.670 & 0.845 & 0.135 \\
+M1 chained LightGBM & \textbf{0.439 $\pm$ 0.008} & \textbf{0.752 $\pm$ 0.007} & 0.464 & \textbf{0.910} & \textbf{0.782} & \textbf{0.899} & \textbf{0.088} \\
+\bottomrule
+\end{tabular}
+\end{table*}

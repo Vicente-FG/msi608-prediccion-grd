@@ -236,8 +236,14 @@ def plot_feature_importance(table: pd.DataFrame, path: str | Path, top_n: int = 
     return _save(fig, path)
 
 
-def plot_architecture(path: str | Path) -> Path:
+def plot_architecture(
+    path: str | Path,
+    n_features: int | None = None,
+    n_families: int | None = None,
+) -> Path:
     """Esquema del modelo jerárquico encadenado."""
+    features_label = f"{n_features:,}".replace(",", ".") + " columnas" if n_features else "6.720 columnas"
+    families_label = f"{n_families} clases" if n_families else "210 clases"
     fig, ax = _new_figure(figsize=(14, 5.2))
     ax.set_xlim(0, 14)
     ax.set_ylim(0, 5.2)
@@ -245,8 +251,8 @@ def plot_architecture(path: str | Path) -> Path:
 
     boxes = [
         (0.2, 1.9, 2.0, 1.4, "Entrada cruda\nEdad · Sexo\n35 Diag · 30 Proced", "#E8F1FA"),
-        (2.7, 1.9, 2.0, 1.4, "FeatureSpec\n6.720 columnas\ndispersas", "#DCE9F7"),
-        (5.2, 3.0, 2.3, 1.5, "Modelo familia\nP(F | x)\n210 clases", "#BBD6F2"),
+        (2.7, 1.9, 2.0, 1.4, f"FeatureSpec\n{features_label}\ndispersas", "#DCE9F7"),
+        (5.2, 3.0, 2.3, 1.5, f"Modelo familia\nP(F | x)\n{families_label}", "#BBD6F2"),
         (5.2, 0.7, 2.3, 1.5, "Modelo severidad\nP(S | x, F)\n3 clases + one-hot F", "#BBD6F2"),
         (8.1, 1.9, 2.0, 1.4, "Máscara de\npares válidos\n(F, S)", "#F7E3C4"),
         (10.6, 1.9, 1.7, 1.4, "Producto\nP(F)·P(S|F)\nargmax", "#F7E3C4"),

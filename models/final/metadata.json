@@ -1,0 +1,184 @@
+{
+  "project": "MSI608 Proyecto 1 — Predicción del GRD",
+  "created_at": "2026-12-20T00:47:15+00:00",
+  "environment": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "versions": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.10.0",
+      "lightgbm": "4.7.0",
+      "scipy": "1.18.1",
+      "joblib": "1.6.0"
+    },
+    "seed": 42,
+    "git_sha": "ab24955944d46536af6ef4e1f29df8e50aed5017",
+    "dataset": {
+      "file": "dataset_elpino.csv",
+      "sha256": "9817def946cf671c1d1c22f54b9cbaf50bcffd314a12e84c7b0b63b6d20fdfbe",
+      "rows": 14561,
+      "columns": 68
+    }
+  },
+  "splits": {
+    "method": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42) sobre family",
+    "train_folds": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "test_fold": 0,
+    "n_train": 11651,
+    "n_test": 2910,
+    "splits_file": "reports\\results\\splits.json"
+  },
+  "features": {
+    "blocks": [
+      "numeric",
+      "diag",
+      "proced",
+      "principal",
+      "chapters"
+    ],
+    "n_features": 6231,
+    "feature_names_sha1": "8c4baefa849f826defcc267dbf2c440a4fec4aec"
+  },
+  "model": {
+    "name": "M1",
+    "description": "LightGBM jerárquico encadenado: familia (210) + severidad (3) con one-hot de familia",
+    "family_params": {
+      "n_estimators": 300,
+      "num_leaves": 31,
+      "learning_rate": 0.1,
+      "colsample_bytree": 0.3,
+      "min_child_samples": 20,
+      "reg_lambda": 1.0
+    },
+    "severity_params": {
+      "n_estimators": 300,
+      "num_leaves": 63,
+      "learning_rate": 0.1,
+      "colsample_bytree": 0.5,
+      "min_child_samples": 10,
+      "reg_lambda": 1.0
+    },
+    "family_n_estimators": 119,
+    "severity_n_estimators": 133,
+    "top_k": 5,
+    "n_families": 210,
+    "severities": [
+      1,
+      2,
+      3
+    ],
+    "n_valid_pairs": 526
+  },
+  "best_iterations": {
+    "family": null,
+    "severity": null,
+    "cv_family_folds": [
+      104,
+      114,
+      124,
+      137
+    ],
+    "cv_severity_folds": [
+      120,
+      163,
+      113,
+      146
+    ]
+  },
+  "test_metrics": {
+    "n": 2910,
+    "family": {
+      "accuracy": 0.8371134020618557,
+      "macro_f1": 0.4643970125007335,
+      "weighted_f1": 0.8221682100488563,
+      "top3": 0.9175257731958762,
+      "top5": 0.9391752577319588,
+      "n_classes": 183
+    },
+    "severity_cascade": {
+      "accuracy": 0.9219931271477664,
+      "macro_f1": 0.9095946558678843,
+      "labels": [
+        1,
+        2,
+        3
+      ],
+      "per_class": {
+        "1": {
+          "precision": 0.9293655984303466,
+          "recall": 0.973954763536669,
+          "f1": 0.9511378848728246,
+          "support": 1459
+        },
+        "2": {
+          "precision": 0.8732394366197183,
+          "recall": 0.8467374810318664,
+          "f1": 0.8597842835130971,
+          "support": 659
+        },
+        "3": {
+          "precision": 0.9487870619946092,
+          "recall": 0.8888888888888888,
+          "f1": 0.9178617992177314,
+          "support": 792
+        }
+      },
+      "confusion": [
+        [
+          1421,
+          28,
+          10
+        ],
+        [
+          73,
+          558,
+          28
+        ],
+        [
+          35,
+          53,
+          704
+        ]
+      ]
+    },
+    "severity_oracle": {
+      "accuracy": 0.9233676975945018,
+      "macro_f1": 0.9111042327958238,
+      "labels": [
+        1,
+        2,
+        3
+      ]
+    },
+    "severity_marginal": {
+      "accuracy": 0.9216494845360824,
+      "macro_f1": 0.9095501757793674,
+      "labels": [
+        1,
+        2,
+        3
+      ]
+    },
+    "combined": {
+      "exact_accuracy": 0.781786941580756,
+      "macro_f1": 0.4503382877393179,
+      "weighted_f1": 0.7667892995646098,
+      "top3": 0.8989690721649485,
+      "n_classes": 397
+    },
+    "weight_mae": 0.08846137457044673,
+    "weight_error_rate": 0.22966343458727084,
+    "predict_seconds": 2.0109027000144124
+  },
+  "reproduce": [
+    "python scripts/02_train.py --cv",
+    "python scripts/03_evaluate.py",
+    "python scripts/04_figures.py"
+  ]
+}

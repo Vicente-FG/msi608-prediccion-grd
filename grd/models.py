@@ -419,10 +419,11 @@ def make_logistic(
                 "clf",
                 LogisticRegression(
                     max_iter=max_iter,
-                    C=C,
                     class_weight="balanced",
                     solver="lbfgs",
                     random_state=LGBM_BASE_PARAMS["random_state"],
+                    # ``C`` está deprecado en scikit-learn 1.10: solo se pasa si difiere del valor por defecto.
+                    **({"C": C} if C != 1.0 else {}),
                     **overrides,
                 ),
             ),
@@ -466,7 +467,7 @@ def save_bundle(path: Any, model: HierarchicalModel, spec: Any, metadata: dict[s
         "top_k": model.top_k,
         "metadata": metadata or {},
     }
-    joblib.dump(payload, target)
+    joblib.dump(payload, target, compress=3)
     return target
 
 

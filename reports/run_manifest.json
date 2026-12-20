@@ -1,0 +1,104 @@
+{
+  "project": "MSI608 Proyecto 1 — Predicción del GRD",
+  "environment": {
+    "python": "3.12.10",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "versions": {
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scikit-learn": "1.10.0",
+      "lightgbm": "4.7.0",
+      "scipy": "1.18.1",
+      "joblib": "1.6.0"
+    },
+    "seed": 42,
+    "git_sha": "9cf302b42bc240895813650254f510458ff7728e",
+    "dataset": {
+      "file": "dataset_elpino.csv",
+      "sha256": "9817def946cf671c1d1c22f54b9cbaf50bcffd314a12e84c7b0b63b6d20fdfbe",
+      "rows": 14561,
+      "columns": 68
+    }
+  },
+  "runs": {
+    "quick": {
+      "command": "scripts/02_train.py --quick",
+      "splits": {
+        "train_folds": [
+          1,
+          2,
+          3
+        ],
+        "valid_folds": [
+          4
+        ],
+        "test_folds": [
+          0
+        ],
+        "n_train": 8736,
+        "n_valid": 2915,
+        "n_test": 2910
+      },
+      "candidates": {
+        "B0": {
+          "kind": "hierarchical",
+          "estimator": "dummy",
+          "params": {},
+          "family_params": {},
+          "severity_params": {},
+          "early_stopping_rounds": null
+        },
+        "B1": {
+          "kind": "flat",
+          "estimator": "logistic",
+          "params": {
+            "max_iter": 200
+          },
+          "family_params": {},
+          "severity_params": {},
+          "early_stopping_rounds": null
+        },
+        "B2": {
+          "kind": "flat",
+          "estimator": "tree",
+          "params": {},
+          "family_params": {},
+          "severity_params": {},
+          "early_stopping_rounds": null
+        },
+        "M1": {
+          "kind": "hierarchical",
+          "estimator": "lgbm",
+          "params": {},
+          "family_params": {
+            "n_estimators": 300
+          },
+          "severity_params": {
+            "n_estimators": 300
+          },
+          "early_stopping_rounds": 30
+        },
+        "C1": {
+          "kind": "flat",
+          "estimator": "lgbm",
+          "params": {
+            "n_estimators": 300
+          },
+          "family_params": {},
+          "severity_params": {},
+          "early_stopping_rounds": 30
+        }
+      },
+      "elapsed_seconds": 143.7572883000248,
+      "test_exact_accuracy": {
+        "B0": 0.053951890034364264,
+        "B1": 0.6467353951890035,
+        "B2": 0.6209621993127148,
+        "M1": 0.7484536082474227,
+        "C1": 0.6481099656357389
+      },
+      "budget_decisions": [],
+      "recorded_at": "2026-12-19T20:34:58+00:00"
+    }
+  }
+}

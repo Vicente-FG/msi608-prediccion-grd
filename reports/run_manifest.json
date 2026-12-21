@@ -12,7 +12,7 @@
       "joblib": "1.6.0"
     },
     "seed": 42,
-    "git_sha": "ab24955944d46536af6ef4e1f29df8e50aed5017",
+    "git_sha": "10aa31fd4d93bcdfb3d070c5e2524f866c08cfc9",
     "dataset": {
       "file": "dataset_elpino.csv",
       "sha256": "9817def946cf671c1d1c22f54b9cbaf50bcffd314a12e84c7b0b63b6d20fdfbe",
@@ -89,7 +89,7 @@
           "early_stopping_rounds": 30
         }
       },
-      "elapsed_seconds": 143.7572883000248,
+      "elapsed_seconds": 165.91826539998874,
       "test_exact_accuracy": {
         "B0": 0.053951890034364264,
         "B1": 0.6467353951890035,
@@ -98,7 +98,7 @@
         "C1": 0.6481099656357389
       },
       "budget_decisions": [],
-      "recorded_at": "2026-12-19T20:34:58+00:00"
+      "recorded_at": "2026-12-21T16:43:55+00:00"
     },
     "cv": {
       "command": "scripts/02_train.py --cv",

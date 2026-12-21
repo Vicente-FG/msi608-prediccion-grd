@@ -806,7 +806,9 @@ def _write_quick_artifacts(
         f"Matriz de confusión de severidad — {best} (test, fold 0)",
     )
     if example is not None:
-        write_json(RESULTS_DIR / "example_prediction.json", example)
+        # Archivo propio de la corrida --quick: no debe sobrescribir el ejemplo del
+        # modelo final (``example_prediction.json``), que produce la corrida --cv.
+        write_json(RESULTS_DIR / "example_prediction_quick.json", example)
 
 
 # --------------------------------------------------------------------------- #

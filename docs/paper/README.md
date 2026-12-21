@@ -60,7 +60,7 @@ V-F o las limitaciones de la sección VI.
 `\columnwidth` 85,29 mm, `\textheight` 672 pt, cuerpo Times 10/12 pt ≈ 56 líneas por columna):
 el bloque de título+abstract, las 4 figuras y las 4 tablas consumen ≈ 2,3 páginas, de modo que en
 6 páginas caben ≈ 3.900 palabras de texto. El manuscrito tiene **3.601 palabras contadas**
-(≈ 3.440 renderizadas, descontando comandos y comentarios), es decir, con margen de ≈ 0,4 página.
+(≈ 3.440 renderizadas, descontando comandos y comentarios), es decir, con margen de ≈ 0,4 página. Un recuento independiente de la verificación obtain ≈ 3.465 palabras renderizadas (otra convención de tokenización), así que el margen real está entre 0,3 y 0,4 página.
 
 ## 4. Placeholders que hay que reemplazar antes de enviar
 

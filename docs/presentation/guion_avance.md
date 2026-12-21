@@ -106,8 +106,8 @@ Total: **10:00**. Si el tiempo aprieta, recortar la lámina 3 (bibliografía) a 
 | 1 | "Resultados de la corrida --quick: se entrena en los folds 1–3 y se evalúa en el fold 4 (n = 2.915); el fold 0 de test no se usa para elegir modelos." |
 | 2 | "El mejor es M1, el LightGBM jerárquico encadenado: macro-F1 de familia 0,445, macro-F1 de severidad 0,874 y exact-match del GRD 0,736." |
 | 3 | "Los baselines quedan muy por debajo en exact-match del GRD: dummy 0,056, árbol de decisión 0,597 y regresión logística 0,624; el LightGBM plano de 526 clases llega a 0,630." |
-| 4 | "La matriz de confusión de severidad de M1 (fold 0) acierta 96,4 % en severidad 1, 79,0 % en severidad 2 y 87,4 % en severidad 3." |
-| 5 | "Las curvas de aprendizaje de M1 siguen subiendo hasta la iteración 140 sin caer: todavía hay margen con más iteraciones. Falta el ejemplo de predicción de la corrida --quick." |
+| 4 | "La matriz de confusión de severidad de M1 (fold 0) acierta 96,4 % en severidad 1, 79,7 % en severidad 2 y 87,4 % en severidad 3." |
+| 5 | "Las curvas de aprendizaje de M1 siguen subiendo hasta la iteración 140 sin caer: todavía hay margen con más iteraciones." |
 
 **Transición:** "Qué significa esto y qué no."
 

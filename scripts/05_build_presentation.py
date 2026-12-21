@@ -59,6 +59,10 @@ ROW_ALT = RGBColor(0xFA, 0xF6, 0xF5)
 TITLE_FONT = "Segoe UI Light"
 BODY_FONT = "Segoe UI"
 
+#: Integrantes del grupo: reemplaza estos placeholders por los nombres reales
+#: antes de presentar (y por el RUT, si el profesor lo pide en la portada).
+EQUIPO = ("[NOMBRE 1]", "[NOMBRE 2]", "[NOMBRE 3]", "[NOMBRE 4]")
+
 
 # --------------------------------------------------------------------------- #
 # Utilidades de texto
@@ -285,13 +289,19 @@ def read_metrics() -> dict | None:
 
 
 def read_example() -> dict | None:
-    """Lee ``example_prediction.json`` si pertenece a la corrida --quick.
+    """Lee el ejemplo de predicción de la corrida --quick.
 
-    ``reports/results/example_prediction.json`` es un archivo compartido: si una
-    corrida posterior (CV o prueba en seco) ya escribió su propio ejemplo en
-    ``metrics.json``, el archivo suelto corresponde a esa otra corrida y no debe
-    mezclarse con las cifras --quick de la lámina 7.
+    La corrida --quick escribe su propio archivo (``example_prediction_quick.json``)
+    para no sobrescribir el ejemplo del modelo final (``example_prediction.json``,
+    que produce la corrida --cv). El camino antiguo se conserva como respaldo: si
+    una corrida posterior ya escribió su ejemplo en ``metrics.json``, el archivo
+    suelto corresponde a esa otra corrida y no debe mezclarse con las cifras
+    --quick de la lámina 7.
     """
+    quick = RESULTS_DIR / "example_prediction_quick.json"
+    if quick.exists():
+        with quick.open(encoding="utf-8") as handle:
+            return json.load(handle)
     path = RESULTS_DIR / "example_prediction.json"
     if not path.exists():
         return None
@@ -427,7 +437,7 @@ def slide_portada(prs: Presentation, logo: dict) -> None:
     _runs(first, "MSI608 · Revisión de avance · 19 de diciembre de 2026", size=20, color=ORANGE, font=TITLE_FONT)
     second = sub_frame.add_paragraph()
     second.space_before = Pt(6)
-    _runs(second, "Integrantes: [NOMBRE 1], [NOMBRE 2], [NOMBRE 3], [NOMBRE 4]", size=16, color=ORANGE, font=BODY_FONT)
+    _runs(second, "Integrantes: " + ", ".join(EQUIPO), size=16, color=ORANGE, font=BODY_FONT)
 
     slide.shapes.add_picture(
         str(logo["path"]),

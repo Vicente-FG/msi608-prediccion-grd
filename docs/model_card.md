@@ -38,6 +38,7 @@
 - **Selección de hiperparámetros:** grilla reducida (4 configuraciones de familia, 3 de severidad) evaluada en folds 1–3 → fold 4; criterio macro-F1 de validación con desempate por logloss.
 - **Validación cruzada:** 4 folds rotando sobre los folds 1–4, con métricas OOF agrupadas.
 - **Modelo final:** reentrenado en los folds 1–4 con `n_estimators` = mediana de las mejores iteraciones de los folds; evaluado una sola vez en el fold 0.
+- **Nota sobre `models/final/metadata.json`:** `model.family_params` y `model.severity_params` registran la configuración de la búsqueda (`n_estimators` 300), mientras que `model.family_n_estimators` y `model.severity_n_estimators` registran las iteraciones del modelo desplegado (119 y 133). No son contradictorios: son campos distintos.
 - **Guarda de fuga:** `FeatureSpec` rechaza cualquier DataFrame que contenga `GRD`, `grd_code`, `grd_desc`, `family` o `severity`, y solo acepta las 67 columnas de entrada. `Peso v31`, precio FONASA, `TIPO_COD` y `CDM` nunca son features; el peso se usa solo como métrica.
 - Detalle en `docs/adr/0002-fuga-y-validacion.md` y `docs/adr/0003-seleccion-de-modelo.md`.
 

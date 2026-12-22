@@ -51,13 +51,25 @@ def main() -> int:
 
     curves_path = train.LEARNING_CURVES_PATH
     if curves_path.exists():
-        runs = json.loads(curves_path.read_text(encoding="utf-8"))["runs"]
+        curves = json.loads(curves_path.read_text(encoding="utf-8"))
+        # Las curvas del modelo final pueden ser de una red neuronal (``nn_runs``);
+        # las curvas de boosting de LightGBM viven en ``runs``.
+        nn_runs = curves.get("nn_runs") or {}
+        if final_name in nn_runs:
+            runs = nn_runs[final_name]
+            x_label = "época"
+            detail = "MLP jerárquico, épocas de entrenamiento"
+        else:
+            runs = curves.get("runs") or {}
+            x_label = "iteración"
+            detail = "LightGBM, iteraciones del booster"
         written.append(
             str(
                 evaluate.plot_learning_curves(
                     {f"fold {k}": v for k, v in runs.items()},
                     figures / "learning_curves.png",
-                    f"Curvas de aprendizaje — {final_name} (CV 4 folds sobre el desarrollo)",
+                    f"Curvas de entrenamiento — {final_name} (CV 4 folds sobre el desarrollo; {detail})",
+                    x_label=x_label,
                 )
             )
         )

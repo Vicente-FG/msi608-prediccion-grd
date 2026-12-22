@@ -18,7 +18,7 @@
 | Pesos de muestra | ∝ 1/√frecuencia, **desactivados** (el desbalance se mide con macro-F1 y top-k) |
 | Semilla / dispositivo | 42 / `auto` (CUDA si hay GPU; el CI de GitHub corre en CPU sin cambios) |
 | Entrenamiento final | 54 épocas (mediana de las mejores de los 4 folds de desarrollo: 52, 59, 56, 42) |
-| Inferencia | `top_k = 5` familias candidatas; 2,1 s para las 2.910 filas de test (RTX 5060) |
+| Inferencia | `top_k = 5` familias candidatas; 0,05 s para las 2.910 filas de test (RTX 5060); 2,2 s para el LightGBM jerárquico M1 |
 | Implementación | `grd/nn.py::HierarchicalMLP`, `grd/metrics.py::rank_combined`, `grd/predict.py` |
 
 ## 2. Uso previsto y fuera de alcance

@@ -12,7 +12,7 @@
       "joblib": "1.6.0"
     },
     "seed": 42,
-    "git_sha": "291b04b1cb6c205bdf90a69294ab10052f0fe83a",
+    "git_sha": "032f74b0073c2ac1d8ada390255644cf6f57fc29",
     "dataset": {
       "file": "dataset_elpino.csv",
       "sha256": "9817def946cf671c1d1c22f54b9cbaf50bcffd314a12e84c7b0b63b6d20fdfbe",
@@ -289,8 +289,8 @@
       ],
       "dpi": 300,
       "background": "white",
-      "elapsed_seconds": 1.8859537000535056,
-      "recorded_at": "2026-12-22T21:58:05+00:00"
+      "elapsed_seconds": 2.952381300041452,
+      "recorded_at": "2026-12-22T22:23:11+00:00"
     }
   }
 }

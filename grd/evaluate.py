@@ -186,11 +186,16 @@ def plot_learning_curves(
     runs: Mapping[str, Mapping[str, Any]],
     path: str | Path,
     title: str = "Curvas de aprendizaje",
+    x_label: str = "iteración",
 ) -> Path:
     """Multilogloss (train/valid) y macro-F1 de familia (valid) por iteración.
 
     ``runs`` mapea nombre de corrida → ``{"family": {"train": [...], "valid": [...]},
-    "severity": {...}, "macro_f1_family_valid": [[iter, f1], ...]}``.
+    "severidad": {...}, "macro_f1_family_valid": [[iter, f1], ...]}``.
+
+    ``x_label`` rotula el eje horizontal: ``"iteración"`` para el boosting de
+    LightGBM y ``"época"`` para las redes neuronales, donde el eje son las épocas
+    de entrenamiento y no las iteraciones del booster.
     """
     fig, axes = _new_figure(1, 3, figsize=(15, 4.5))
     panels = (
@@ -212,7 +217,7 @@ def plot_learning_curves(
                     alpha=0.9 if split == "valid" else 0.6,
                     label=f"{name} · {split}",
                 )
-        ax.set_xlabel("iteración")
+        ax.set_xlabel(x_label)
         ax.set_ylabel(ylabel)
         ax.grid(alpha=0.25)
         ax.legend(fontsize=7, frameon=False)
@@ -224,7 +229,7 @@ def plot_learning_curves(
         xs = [p[0] for p in points]
         ys = [p[1] for p in points]
         ax.plot(xs, ys, "o-", markersize=3, linewidth=1.4, label=name)
-    ax.set_xlabel("iteración")
+    ax.set_xlabel(x_label)
     ax.set_ylabel("macro-F1 de familia (validación)")
     ax.grid(alpha=0.25)
     ax.legend(fontsize=7, frameon=False)

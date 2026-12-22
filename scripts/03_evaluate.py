@@ -7,6 +7,7 @@ Requiere ``reports/results/metrics.json`` y el bundle
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 import time
@@ -95,17 +96,26 @@ def main(argv: list[str] | None = None) -> int:
     importance.to_csv(tables / "feature_importance.csv", index=False)
 
     # --- ablación de bloques sobre el split de desarrollo ------------------------ #
+    # La ablación se calcula sobre el **candidato ganador** (ADR 0003), con el
+    # mismo ``Candidate`` que ``grd/train.py`` usa para el reentrenamiento final
+    # (reconstruido desde ``metrics.json``): si cambia el ganador, la ablación
+    # lo sigue sin tocar este script.
     ablation_rows: list[dict[str, object]] = []
+    ablation_model = ""
     if not args.skip_ablation:
-        config_m1 = doc["candidates"]["M1"]["config"]
-        candidate = train.Candidate(
-            "M1",
-            "hierarchical",
-            "lgbm",
-            "ablación",
-            family_params=dict(config_m1["family_params"]),
-            severity_params=dict(config_m1["severity_params"]),
-            early_stopping_rounds=args.early_stopping_rounds,
+        ablation_model, winner = train.winner_candidate(doc)
+        if not ablation_model:
+            raise RuntimeError("metrics.json no declara el modelo final ganador")
+        logger.info(
+            "ablación sobre el candidato ganador",
+            extra={"fields": {"winner": ablation_model, "kind": winner.kind, "estimator": winner.estimator}},
+        )
+        candidate = dataclasses.replace(
+            winner,
+            description=f"ablación de bloques sobre {ablation_model}",
+            # El early stopping de sklearn no aplica a los candidatos neuronales
+            # (la paciencia la fija el propio candidato).
+            early_stopping_rounds=None if winner.kind in train.NN_KINDS else args.early_stopping_rounds,
         )
         train_idx = ds.fold_idx(*train.QUICK_TRAIN_FOLDS)
         valid_idx = ds.fold_idx(train.QUICK_VALID_FOLD)
@@ -124,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         {
             "command": "scripts/03_evaluate.py",
             "tables": sorted(p.name for p in tables.glob("*.csv")),
+            "ablation_model": ablation_model,
             "ablation": ablation_rows,
             "elapsed_seconds": elapsed,
         },

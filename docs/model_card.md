@@ -117,14 +117,16 @@ Bloques de `grd/features.py` (vocabularios aprendidos solo con las filas de entr
 
 ## 7. Ablación de features y error por rareza
 
-**Ablación** (entrenado con **M1** en folds 1–3, evaluado en el fold 4 de validación; `reports/results/tables/results_ablation.csv`):
+**Ablación** (entrenada con **M2 — MLP jerárquico**, el candidato ganador del ADR 0003, en los folds 1–3 y evaluada en el fold 4 de validación; `reports/results/tables/results_ablation.csv`):
 
-| Bloques | Macro-F1 familia | Exact-match GRD | MAE peso | Features |
-|---|---|---|---|---|
-| F0 — solo numéricas | 0,0430 | 0,1746 | 0,5278 | 8 |
-| F2 — numéricas + diagnósticos + procedimientos | 0,3427 | 0,6703 | 0,1344 | 3.825 |
-| F3 — F2 + diagnóstico y procedimiento principal | 0,3663 | 0,7077 | 0,1278 | 5.482 |
-| F4 — F3 + capítulos y categorías | 0,4447 | 0,7465 | 0,1048 | 5.624 |
+| Bloques | Macro-F1 familia | Macro-F1 severidad (cascada) | Exact-match GRD | MAE peso | Features |
+|---|---|---|---|---|---|
+| F0 — solo numéricas | 0,0453 | 0,5621 | 0,1914 | 0,4902 | 8 |
+| F2 — numéricas + diagnósticos + procedimientos | 0,4840 | 0,8819 | 0,7293 | 0,1288 | 3.825 |
+| F3 — F2 + diagnóstico y procedimiento principal | 0,6013 | 0,9035 | 0,8237 | 0,0970 | 5.482 |
+| F4 — F3 + capítulos y categorías | 0,6231 | 0,9082 | 0,8316 | 0,0871 | 5.624 |
+
+La ablación **sigue al candidato ganador**: `scripts/03_evaluate.py` reconstruye el `Candidate` del modelo final desde la configuración guardada en `metrics.json` (mismo código que el reentrenamiento final de `grd/train.py`), de modo que un cambio de ganador en el ADR 0003 se refleja en la ablación sin editar el script. Como M2 se entrena en GPU, estas cifras tienen variabilidad numérica entre corridas (dos corridas consecutivas difirieron hasta 0,006 en el exact-match y 0,022 en el macro-F1 de familia); en CPU la reproducibilidad es exacta.
 
 **Error por rareza de la familia** (test, fold 0, modelo final M2):
 
@@ -176,7 +178,8 @@ Bloques de `grd/features.py` (vocabularios aprendidos solo con las filas de entr
 | Métricas completas de la corrida | `reports/results/metrics.json` |
 | Tabla comparativa de candidatos (7 filas, CV y test) | `reports/results/tables/model_comparison.csv` |
 | Curvas de entrenamiento neuronal (M2, M3) | `reports/results/learning_curves.json`, `reports/results/figures/learning_curves_m2.png`, `learning_curves_m3.png` |
-| Ablación / rareza / por clase / importancia | `reports/results/tables/results_ablation.csv`, `error_by_rarity.csv`, `per_class_metrics.csv`, `feature_importance.csv` |
+| Ablación (sobre M2) / rareza / por clase / importancia (magnitud L1 de M2) | `reports/results/tables/results_ablation.csv`, `error_by_rarity.csv`, `per_class_metrics.csv`, `feature_importance.csv` |
+| Figuras (arquitectura de M2, ablación, importancia, confusión, rareza) | `reports/results/figures/architecture.png`, `ablation.png`, `feature_importance.png`, `confusion_severity.png`, `error_by_rarity.png` |
 | Índices de las particiones | `reports/results/splits.json` |
 | Manifiesto de corrida | `reports/run_manifest.json` |
 | Ejemplo de predicción | `reports/results/example_prediction.json` |

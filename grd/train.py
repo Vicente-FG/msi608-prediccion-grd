@@ -468,6 +468,47 @@ def default_candidates(
     }
 
 
+def candidate_from_config(
+    name: str,
+    config: Mapping[str, Any],
+    description: str = "",
+) -> Candidate:
+    """Reconstruye un ``Candidate`` desde su configuración serializada.
+
+    La configuración es la misma que ``Candidate.as_dict`` escribe en
+    ``metrics.json`` (``config`` o ``final_config``), de modo que el candidato
+    se puede reconstruir sin duplicar su definición.
+    """
+    return Candidate(
+        name=name,
+        kind=str(config.get("kind", "hierarchical")),
+        estimator=str(config.get("estimator", "")),
+        description=description,
+        params=dict(config.get("params") or {}),
+        family_params=dict(config.get("family_params") or {}),
+        severity_params=dict(config.get("severity_params") or {}),
+        early_stopping_rounds=config.get("early_stopping_rounds"),
+    )
+
+
+def winner_candidate(doc: Mapping[str, Any]) -> tuple[str, Candidate]:
+    """Candidato ganador (ADR 0003) reconstruido desde ``metrics.json``.
+
+    Devuelve el nombre y el ``Candidate`` del modelo final publicado: el mismo
+    que ``run_cv`` usa para el reentrenamiento final. La ablación y cualquier
+    análisis posterior siguen así al ganador, sin hardcodear su nombre ni
+    duplicar la lógica de selección.
+    """
+    final = doc.get("final_model") or {}
+    name = str(final.get("name") or "")
+    if not name:
+        ranking = (doc.get("selection") or {}).get("ranking") or []
+        name = str(ranking[0]["model"]) if ranking else ""
+    entry = (doc.get("candidates") or {}).get(name) or {}
+    config = entry.get("final_config") or entry.get("config") or {}
+    return name, candidate_from_config(name, config, str(entry.get("description", "")))
+
+
 def build_model(
     candidate: Candidate,
     ds: Dataset,

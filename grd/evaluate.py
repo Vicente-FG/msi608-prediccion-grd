@@ -6,6 +6,7 @@ devuelven como ``DataFrame`` para que los scripts las escriban en CSV.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -19,9 +20,18 @@ import pandas as pd
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from sklearn.metrics import precision_recall_fscore_support
 
+from . import config
+
 DPI = 300
 BACKGROUND = "white"
 SEVERITY_LABELS = (1, 2, 3)
+
+#: Metadatos del bundle publicado (``models/final/metadata.json``).
+METADATA_PATH = config.MODEL_DIR / "final" / "metadata.json"
+#: Métricas de la corrida que produjo el bundle publicado.
+METRICS_PATH = config.REPORTS_DIR / "results" / "metrics.json"
+#: Hardware del entrenamiento del modelo final (constante del proyecto).
+TRAINING_HARDWARE = "NVIDIA RTX 5060"
 
 #: Buckets de soporte de familia (nº de ejemplos de entrenamiento).
 RARITY_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
@@ -49,6 +59,124 @@ def _save(fig, path: str | Path) -> Path:
     fig.savefig(target, dpi=DPI, facecolor=BACKGROUND, bbox_inches="tight")
     plt.close(fig)
     return target
+
+
+# --------------------------------------------------------------------------- #
+# Utilidades de metadatos del bundle publicado
+# --------------------------------------------------------------------------- #
+def published_metadata(path: str | Path | None = None) -> dict[str, Any]:
+    """Metadatos del bundle publicado (``models/final/metadata.json``).
+
+    Si el archivo no existe o no se puede leer, devuelve un diccionario vacío:
+    las figuras se degradan a los valores por defecto en vez de fallar.
+    """
+    target = Path(path) if path is not None else METADATA_PATH
+    if not target.exists():
+        return {}
+    try:
+        return json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):  # pragma: no cover - archivo corrupto
+        return {}
+
+
+def final_model_info(metadata: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Descripción del modelo final publicado (nombre, tipo, capas y parámetros)."""
+    meta = dict(metadata) if metadata is not None else published_metadata()
+    model = meta.get("model") or {}
+    features_block = meta.get("features") or {}
+    return {
+        "name": str(model.get("name", "")),
+        "kind": str(model.get("kind", "")),
+        "description": str(model.get("description", "")),
+        "params": dict(model.get("params") or {}),
+        "architecture": dict(model.get("architecture") or {}),
+        "severities": list(model.get("severities") or SEVERITY_LABELS),
+        "top_k": int(model.get("top_k", 5) or 5),
+        "n_families": int(model.get("n_families", 0) or 0),
+        "n_valid_pairs": int(model.get("n_valid_pairs", 0) or 0),
+        "n_features": int(features_block.get("n_features", 0) or 0),
+    }
+
+
+def final_model_name(metadata: Mapping[str, Any] | None = None) -> str:
+    """Nombre del modelo final publicado (ADR 0003)."""
+    info = final_model_info(metadata)
+    if info["name"]:
+        return info["name"]
+    if METRICS_PATH.exists():
+        try:
+            doc = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):  # pragma: no cover - archivo corrupto
+            return ""
+        return str((doc.get("final_model") or {}).get("name", ""))
+    return ""
+
+
+def published_feature_blocks() -> dict[str, int]:
+    """Columnas por bloque del ``FeatureSpec`` del bundle publicado.
+
+    Se leen del bundle (``models/final/hierarchical_model.joblib``) para que la
+    figura describa las columnas exactas del modelo publicado. Si el bundle no
+    está disponible se devuelve un diccionario vacío y la figura omite el
+    desglose (nunca falla por esto).
+    """
+    path = config.MODEL_DIR / "final" / "hierarchical_model.joblib"
+    if not path.exists():
+        return {}
+    try:
+        import joblib
+
+        bundle = joblib.load(path)
+        names = list(bundle["spec"].feature_names)
+    except Exception:  # pragma: no cover - bundle ausente o ilegible
+        return {}
+    counts = {"numeric": 0, "cie10": 0, "cie9": 0, "principal": 0, "chapters": 0, "otros": 0}
+    for name in names:
+        if name.startswith("num__"):
+            counts["numeric"] += 1
+        elif name.startswith(("diag01__", "proced01__")):
+            counts["principal"] += 1
+        elif name.startswith("diag__"):
+            counts["cie10"] += 1
+        elif name.startswith("proced__"):
+            counts["cie9"] += 1
+        elif name.startswith(("cie10_chapter__", "cie9_chapter__", "cie9_category__")):
+            counts["chapters"] += 1
+        else:
+            counts["otros"] += 1
+    return counts
+
+
+def _es_number(value: float, digits: int = 1) -> str:
+    """Número con coma decimal (notación del proyecto)."""
+    return f"{float(value):.{digits}f}".replace(".", ",")
+
+
+def _es_int(value: int) -> str:
+    """Entero con punto de miles (notación del proyecto)."""
+    return f"{int(value):,}".replace(",", ".")
+
+
+def _training_note() -> str:
+    """Línea de pie: hardware y versión de PyTorch del entrenamiento.
+
+    En GPU la reproducibilidad es solo hasta precisión numérica; en CPU es
+    exacta (semillas fijas y algoritmos deterministas de torch).
+    """
+    version = ""
+    device = ""
+    try:  # pragma: no cover - depende del entorno de ejecución
+        import torch
+
+        version = str(torch.__version__)
+        if torch.cuda.is_available():
+            device = str(torch.cuda.get_device_name(0))
+    except Exception:  # pragma: no cover - torch no disponible
+        pass
+    hardware = device or TRAINING_HARDWARE
+    where = f"GPU {hardware}" if device else f"GPU {hardware} (entrenamiento registrado)"
+    suffix = f" (PyTorch {version})" if version else ""
+    return f"Entrenamiento en {where}{suffix}; en CPU la reproducibilidad es exacta"
 
 
 # --------------------------------------------------------------------------- #
@@ -216,7 +344,9 @@ def plot_ablation(table: pd.DataFrame, path: str | Path) -> Path:
     ax.set_xticks(x + width, table["block"].tolist())
     ax.set_ylim(0, 1.05)
     ax.set_ylabel("valor (validación, fold 4)")
-    ax.set_title("Ablación de bloques de features")
+    winner = final_model_name()
+    suffix = f" — {winner}" if winner else ""
+    ax.set_title(f"Ablación de bloques de features{suffix}")
     ax.grid(axis="y", alpha=0.25)
     ax.legend(frameon=False, fontsize=9)
     fig.tight_layout()
@@ -224,13 +354,27 @@ def plot_ablation(table: pd.DataFrame, path: str | Path) -> Path:
 
 
 def plot_feature_importance(table: pd.DataFrame, path: str | Path, top_n: int = 20) -> Path:
-    """Importancia nativa de LightGBM (gain) — top-N."""
+    """Importancia de las features del modelo publicado — top-N.
+
+    La medida depende del modelo: *gain* nativo de LightGBM para los candidatos
+    de árboles y magnitud L1 de la primera capa densa para el MLP (M2), que no
+    tiene importancia nativa de LightGBM.
+    """
     rows = table.head(top_n).iloc[::-1]
+    info = final_model_info()
+    is_nn = info["kind"].startswith("nn_")
+    name = info["name"]
+    if is_nn:
+        xlabel = "magnitud L1 (suma de |pesos| de la 1.ª capa)"
+        title = f"Top {len(rows)} features por magnitud L1 de la 1.ª capa densa ({name})"
+    else:
+        xlabel = "gain"
+        title = f"Top {len(rows)} features por gain (LightGBM)"
     fig, ax = _new_figure(figsize=(9, 0.36 * len(rows) + 2))
     ax.barh(range(len(rows)), rows["gain"].to_numpy(dtype=float), color="#72B7B2")
     ax.set_yticks(range(len(rows)), rows["feature"].tolist(), fontsize=8)
-    ax.set_xlabel("gain")
-    ax.set_title(f"Top {len(rows)} features por gain (LightGBM)")
+    ax.set_xlabel(xlabel)
+    ax.set_title(title)
     ax.grid(axis="x", alpha=0.25)
     fig.tight_layout()
     return _save(fig, path)
@@ -240,8 +384,30 @@ def plot_architecture(
     path: str | Path,
     n_features: int | None = None,
     n_families: int | None = None,
+    metadata: Mapping[str, Any] | None = None,
 ) -> Path:
-    """Esquema del modelo jerárquico encadenado."""
+    """Esquema de la arquitectura del **modelo final publicado**.
+
+    La figura se arma con los metadatos del bundle publicado
+    (``models/final/metadata.json``): si el modelo es neuronal (M2, MLP
+    jerárquico) dibuja el trunk denso con sus dos cabezas; si es el jerárquico
+    de LightGBM (M1) mantiene el esquema encadenado con la máscara de pares.
+    """
+    info = final_model_info(metadata)
+    n_feat = int(n_features or info["n_features"] or 0)
+    n_fam = int(n_families or info["n_families"] or 0)
+    if info["kind"].startswith("nn_"):
+        return _plot_neural_architecture(path, info, n_feat, n_fam)
+    return _plot_lgbm_architecture(path, info, n_feat, n_fam)
+
+
+def _plot_lgbm_architecture(
+    path: str | Path,
+    info: Mapping[str, Any],
+    n_features: int,
+    n_families: int,
+) -> Path:
+    """Esquema del modelo jerárquico encadenado (LightGBM, M1)."""
     features_label = f"{n_features:,}".replace(",", ".") + " columnas" if n_features else "6.720 columnas"
     families_label = f"{n_families} clases" if n_families else "210 clases"
     fig, ax = _new_figure(figsize=(14, 5.2))
@@ -277,7 +443,129 @@ def plot_architecture(
     ax.text(6.35, 4.75, "top-K = 5 familias", ha="center", va="center", fontsize=9, color="#44546A", style="italic")
     ax.text(6.35, 0.42, "one-hot de la familia candidata", ha="center", va="center", fontsize=9, color="#44546A", style="italic")
     ax.text(11.45, 1.45, "Peso v31: solo evaluación\n(weight MAE / tasa de error)", ha="center", va="center", fontsize=8, color="#7A5C1E")
-    ax.text(7.0, 5.02, "Arquitectura del modelo jerárquico encadenado (M1)", ha="center", va="center", fontsize=12, color="#1f2933")
+    name = info.get("name") or "M1"
+    ax.text(7.0, 5.02, f"Arquitectura del modelo jerárquico encadenado ({name})", ha="center", va="center", fontsize=12, color="#1f2933")
+    fig.tight_layout()
+    return _save(fig, path)
+
+
+def _plot_neural_architecture(
+    path: str | Path,
+    info: Mapping[str, Any],
+    n_features: int,
+    n_families: int,
+) -> Path:
+    """Esquema del modelo neuronal jerárquico (M2, MLP jerárquico en PyTorch)."""
+    params = dict(info.get("params") or {})
+    arch = dict(info.get("architecture") or {})
+    name = info.get("name") or "M2"
+    top_k = int(info.get("top_k", 5) or 5)
+    n_pairs = int(info.get("n_valid_pairs", 0) or 0)
+    n_sev = len(info.get("severities") or SEVERITY_LABELS)
+    dropout = _es_number(float(params.get("dropout", 0.2)), 1)
+    hidden = list(params.get("hidden_sizes") or arch.get("hidden_sizes") or [256, 128])
+    sev_hidden = int(params.get("severity_hidden", 64) or 64)
+    n_feat_label = f"{n_features:,}".replace(",", ".") if n_features else "6.231"
+
+    if info.get("kind") == "nn_lstm":
+        input_text = "Entrada cruda\n35 Diag · 30 Proced"
+        spec_text = "Tokenizador\n65 códigos tokenizados\n(vocabulario solo-train)"
+        trunk_text = (
+            "Trunk secuencial\n"
+            f"{arch.get('architecture', 'Embedding(64) → LSTM(32)')}\n"
+            "estado final de la secuencia"
+        )
+        family_text = f"Cabeza de familia\n{arch.get('family_head', 'Linear(32 → 210)')}\nP(F | x)"
+        severity_text = (
+            "Cabeza de severidad\n"
+            f"{arch.get('severity_head', 'Linear(32 + 210 → 64) → Linear(64 → 3)')}\n"
+            "P(S | x, F)"
+        )
+        input_note = "secuencia de tokens"
+    else:
+        input_text = "Entrada cruda\nEdad · Sexo\n35 Diag · 30 Proced"
+        counts = published_feature_blocks()
+        if counts:
+            spec_text = (
+                f"FeatureSpec\n{n_feat_label} columnas\ndispersas (csr)\n"
+                f"{_es_int(counts['cie10'])} CIE-10 · {_es_int(counts['cie9'])} CIE-9\n"
+                f"{_es_int(counts['principal'])} principales · {_es_int(counts['chapters'])} capítulos\n"
+                f"{_es_int(counts['numeric'])} numéricas (edad, sexo, conteos, flags)"
+            )
+        else:
+            spec_text = f"FeatureSpec\n{n_feat_label} columnas\ndispersas (csr)"
+        trunk_text = (
+            "Trunk denso\n"
+            f"Linear({n_feat_label} → {hidden[0]})\n"
+            f"ReLU · Dropout({dropout})\n"
+            f"Linear({hidden[0]} → {hidden[1]})\n"
+            f"ReLU · Dropout({dropout})"
+        )
+        family_text = f"Cabeza de familia\nLinear({hidden[1]} → {n_families})\nP(F | x)"
+        severity_text = (
+            "Cabeza de severidad\n"
+            f"Linear({hidden[1]} + {n_families} → {sev_hidden})\n"
+            f"ReLU · Dropout({dropout})\n"
+            f"Linear({sev_hidden} → {n_sev})\n"
+            "P(S | x, F)"
+        )
+        input_note = "matriz dispersa → tensor disperso de torch"
+
+    fig, ax = _new_figure(figsize=(16.2, 6.2))
+    ax.set_xlim(0, 16.2)
+    ax.set_ylim(0, 6.2)
+    ax.axis("off")
+
+    boxes = [
+        (0.2, 2.3, 1.7, 1.3, input_text, "#E8F1FA", 9),
+        (2.2, 2.05, 2.6, 1.8, spec_text, "#DCE9F7", 7.5),
+        (5.2, 2.05, 2.6, 1.8, trunk_text, "#BBD6F2", 8),
+        (8.2, 3.15, 2.2, 1.45, family_text, "#BBD6F2", 9),
+        (8.2, 0.95, 2.2, 1.9, severity_text, "#BBD6F2", 8),
+        (10.8, 2.3, 1.9, 1.3, f"Máscara de pares\nobservados (F, S)\n{n_pairs} pares válidos", "#F7E3C4", 9),
+        (13.0, 2.3, 1.8, 1.3, "Producto\nP(F)·P(S|F)\nargmax", "#F7E3C4", 9),
+        (15.05, 2.3, 1.0, 1.3, "GRD\nF ⊕ S", "#CFE8CF", 9),
+    ]
+    for x, y, w, h, text, color, size in boxes:
+        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.06", facecolor=color, edgecolor="#44546A", linewidth=1.2))
+        ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=size, color="#1f2933")
+
+    arrows = [
+        ((1.9, 2.95), (2.2, 2.95)),
+        ((4.8, 2.95), (5.2, 2.95)),
+        ((7.8, 3.40), (8.2, 3.85)),
+        ((7.8, 2.50), (8.2, 2.05)),
+        ((10.4, 3.70), (10.8, 3.40)),
+        ((10.4, 1.60), (10.8, 2.50)),
+        ((12.7, 2.95), (13.0, 2.95)),
+        ((14.8, 2.95), (15.05, 2.95)),
+    ]
+    for start, end in arrows:
+        ax.add_patch(FancyArrowPatch(start, end, arrowstyle="-|>", mutation_scale=13, color="#44546A", linewidth=1.2))
+
+    ax.text(13.9, 3.85, f"top-K = {top_k} familias", ha="center", va="center", fontsize=9, color="#44546A", style="italic")
+    ax.text(
+        9.3,
+        0.58,
+        "one-hot de la familia (verdadera en entrenamiento,\ncandidata en inferencia)",
+        ha="center",
+        va="center",
+        fontsize=8,
+        color="#44546A",
+        style="italic",
+    )
+    ax.text(6.5, 1.72, input_note, ha="center", va="center", fontsize=8, color="#44546A", style="italic")
+    ax.text(13.9, 1.72, "Peso v31: solo evaluación\n(weight MAE / tasa de error)", ha="center", va="center", fontsize=8, color="#7A5C1E")
+    ax.text(8.1, 0.12, _training_note(), ha="center", va="center", fontsize=8, color="#44546A")
+    ax.text(
+        8.1,
+        5.95,
+        f"Arquitectura del modelo final {name}: MLP jerárquico en PyTorch",
+        ha="center",
+        va="center",
+        fontsize=12,
+        color="#1f2933",
+    )
     fig.tight_layout()
     return _save(fig, path)
 
@@ -432,7 +720,13 @@ def feature_importance_table(
     feature_names: Sequence[str],
     top_n: int = 20,
 ) -> pd.DataFrame:
-    """Importancia nativa (gain y split) del modelo de familia de LightGBM."""
+    """Importancia de entrada del modelo publicado (top-N).
+
+    Para los candidatos de LightGBM es la importancia nativa (``gain`` y
+    ``split``); para los neuronales, el adaptador de ``grd.nn`` entrega la
+    magnitud L1 de la primera capa densa (M2) o la oclusión de token (M3), con
+    ``split`` en ceros porque las redes no tienen equivalente de esa métrica.
+    """
     estimator = model.family_estimator
     names = list(feature_names)
     booster = estimator.booster_

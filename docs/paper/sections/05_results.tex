@@ -3,7 +3,7 @@
 
 \subsection{Candidate comparison}
 \label{sec:candidates}
-Table~\ref{tab:candidates} compares the seven candidates. On the held-out fold M2 gives the best end-to-end result: exact match 0.853, combined macro-F1 0.591, GRD top-3 0.933 and weight MAE 0.072, against 0.782, 0.450, 0.899 and 0.088 for the chained LightGBM M1 and 0.670, 0.300, 0.845 and 0.135 for the flat C1. The advantage is not an artefact of the test fold: the cross-validated exact match of M2 is 0.829 $\pm$ 0.005 against 0.752 $\pm$ 0.007 for M1. Fold 0 is evaluated on the seven candidates to feed that table, but not in the choice of the final model (Section~\ref{sec:protocol}).
+Table~\ref{tab:candidates} compares the seven candidates. On the held-out fold M2 gives the best end-to-end result: exact match 0.853, combined macro-F1 0.591, GRD top-3 0.933 and weight MAE 0.072, against 0.782, 0.450, 0.899 and 0.088 for the chained LightGBM M1 and 0.670, 0.300, 0.845 and 0.135 for the flat C1. The advantage is not an artefact of the test fold: the cross-validated exact match of M2 is 0.829 $\pm$ 0.005 against 0.752 $\pm$ 0.007 for M1. Fold 0 was not used for training nor for tuning: it is evaluated on the seven candidates to feed that table, but it does not intervene in the choice of the final model, which is taken beforehand from the cross-validation folds (Section~\ref{sec:protocol}).
 
 \input{tables/table2_candidates.tex}
 

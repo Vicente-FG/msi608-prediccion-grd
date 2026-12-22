@@ -1031,9 +1031,10 @@ def slide_experimentos(prs: Presentation, comparison: list[dict] | None, example
         LEFT,
         table_bottom + 0.08,
         7.6,
-        f"Test = fold 0 (n = {n_test}) para los siete candidatos: esa evaluación alimenta la tabla "
-        "comparativa que se publica, pero no interviene en la elección del modelo final, que se toma "
-        "antes, con las métricas de validación cruzada de los folds 1–4 (ADR 0003).",
+        f"Test = fold 0 (n = {n_test}) para los siete candidatos. El fold 0 no se usó para entrenar ni "
+        "para ajustar hiperparámetros: se evalúa en los siete candidatos para alimentar la tabla "
+        "comparativa que se publica, pero esa evaluación no interviene en la elección del modelo "
+        "final, que se toma antes, con las métricas de validación cruzada de los folds 1–4 (ADR 0003).",
         size=11,
     )
 

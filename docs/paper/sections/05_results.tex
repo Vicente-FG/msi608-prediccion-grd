@@ -3,48 +3,47 @@
 
 \subsection{Candidate comparison}
 \label{sec:candidates}
-Table~\ref{tab:candidates} compares the five candidates. On the held-out fold M1 reaches the best end-to-end result: exact match 0.782, combined macro-F1 0.450, GRD top-3 0.899 and weight MAE 0.088, against 0.670, 0.300, 0.845 and 0.135 for the flat LightGBM C1 and 0.669, 0.368, 0.863 and 0.134 for B1. The decomposition also improves the severity level (macro-F1 0.910 against 0.766 and 0.762) and the stability across folds, while the dummy baseline confirms the difficulty (exact match 0.054).
+Table~\ref{tab:candidates} compares the seven candidates. On the held-out fold M2 gives the best end-to-end result: exact match 0.853, combined macro-F1 0.591, GRD top-3 0.933 and weight MAE 0.072, against 0.782, 0.450, 0.899 and 0.088 for the chained LightGBM M1 and 0.670, 0.300, 0.845 and 0.135 for the flat C1. The advantage is not an artefact of the test fold: the cross-validated exact match of M2 is 0.829 $\pm$ 0.005 against 0.752 $\pm$ 0.007 for M1.
 
 \input{tables/table2_candidates.tex}
 
-The trade-off is explicit: B1 wins the family macro-F1 (0.539 against 0.464 on test, 0.507 against 0.439 in cross-validation) because \texttt{class\_weight='balanced'} favours rare families at the expense of the majority class, while its family and top-5 accuracies (0.835, 0.940) match those of M1 (0.837, 0.939). Since the objective is the complete code, the selection rule is the end-to-end performance and M1 is selected.
+The class-balanced logistic regression reaches the second-best family macro-F1 (0.539 on test, 0.507 in cross-validation) but loses on every end-to-end measure, and its family top-3 and top-5 accuracies (0.915, 0.940) fall below M2's. The recurrent baseline M3 is the opposite case: its severity level is competitive (macro-F1 0.887) but the family level collapses (macro-F1 0.151, exact match 0.557).
 
 \subsection{Feature ablation}
 \label{sec:ablation}
-Table~\ref{tab:ablation} shows the contribution of each block on the development fold. The numeric features alone are almost useless (family macro-F1 0.043, exact match 0.175, weight MAE 0.528): age and sex cannot identify the family. The multi-hot codes raise the family macro-F1 to 0.343 and the exact match to 0.670, the principal diagnosis and procedure add 0.024 and 0.037, and the chapter counts add 0.078 and 0.039, reaching 0.445 and 0.746 because they aggregate the long tail.
+Table~\ref{tab:ablation} shows the contribution of each block. The numeric features alone are almost useless (family macro-F1 0.045, exact match 0.191, weight MAE 0.490): age and sex cannot identify the family. The multi-hot codes raise the family macro-F1 to 0.484 and the exact match to 0.729, the principal codes add 0.117 and 0.094 and the chapter counts 0.022 and 0.008, reaching 0.623 and 0.832 because they aggregate the tail.
 
 \input{tables/table3_ablation.tex}
 
 \subsection{Training process}
 \label{sec:training}
-Figure~\ref{fig:curves} shows the training process over the four development folds: the multilogloss of the family level stabilises after about 100 iterations and the severity level converges in fewer than 50, while the validation macro-F1 of the family level improves until iterations 104 to 137, where early stopping (30 rounds) stops each fold. No fold diverges, and the final model uses the median of the four folds, 119 and 133 estimators.
+Figure~\ref{fig:curves} shows the training of the final model over the four development folds. The family head fits the training rows almost perfectly: at the epoch selected by the early stopping its training cross-entropy lies between 0.018 and 0.031, while the validation cross-entropy stays between 0.651 and 0.663. The validation family macro-F1 rises to between 0.618 and 0.649 before the patience of 12 epochs ends each fold at epochs 52, 59, 56 and 42; the final refit uses 54 epochs, the median of the four selected epochs.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig3_learning_curves.png}
-\caption{Training process over the four development folds: validation multilogloss of the family (210 classes) and severity (3 classes) models, and validation family macro-F1 sampled every ten iterations.}
+\caption{Training of the final model over the four development folds: training and validation cross-entropy of the family (210 classes) and severity (3 classes) heads, and the validation family macro-F1 per epoch.}
 \label{fig:curves}
 \end{figure*}
 
 \subsection{Final performance}
 \label{sec:final}
-On the held-out fold M1 reaches a family accuracy of 0.837, a macro-F1 of 0.464, a weighted F1 of 0.822, a top-3 accuracy of 0.918 and a top-5 accuracy of 0.939 over the 183 families present. The severity level reaches an accuracy of 0.922 and a macro-F1 of 0.910 in the cascade read-out, 0.911 with the true family (oracle) and 0.910 in the marginal read-out, so the second level is almost unaffected by the errors of the first. Per class the F1 is 0.951, 0.860 and 0.918 for severities 1, 2 and 3 (1,459, 659 and 792 rows), and the confusion matrix (Fig.~\ref{fig:confusion}) shows the errors of severity 2 splitting towards both neighbours (73 and 28 rows) and severity 3 losing 53 rows to severity 2.
-
+On the held-out fold M2 reaches a family accuracy of 0.911, a macro-F1 of 0.647, a weighted F1 of 0.903, a top-3 accuracy of 0.952 and a top-5 accuracy of 0.960 over the 186 families in the union of the true and predicted labels (181 present). The severity level reaches an accuracy of 0.928 and a macro-F1 of 0.916 in the cascade, oracle and marginal read-outs alike, so it is almost unaffected by the first level's errors. Per class the F1 is 0.956, 0.856 and 0.935 for severities 1, 2 and 3, and the confusion matrix (Fig.~\ref{fig:confusion}) shows the errors of severity 2 splitting towards both neighbours (78 and 32 rows) and severity 3 losing 45 rows to severity 2.
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig4_confusion_severity.png}
-\caption{Severity confusion matrix of the final model on the held-out fold 0 ($n=2{,}910$). Counts and row-normalised percentages; the cascade read-out uses the predicted family.}
+\caption{Severity confusion matrix of the final model on the held-out fold 0 ($n=2{,}910$): counts and row-normalised percentages.}
 \label{fig:confusion}
 \end{figure}
 
-The complete code is exact in 78.2\% of the cases, with a combined macro-F1 of 0.450 and a top-3 accuracy of 0.899 over the 397 codes present; the five-family product rule (coverage 0.939) and the irreducible neonatal ambiguity are its two ceilings. The economic impact is moderate, with a weight MAE of 0.0885 and a weighted error rate of 0.230.
+The complete code is exact in 85.3\% of the cases, with a combined macro-F1 of 0.591 and a top-3 accuracy of 0.933 over the 405 codes present; the five-family product rule (coverage 0.960) and the irreducible neonatal ambiguity are its two ceilings. The economic impact is the lowest of the candidates (weight MAE 0.0719, weighted error rate 0.173).
 
 \subsection{Error analysis by rarity}
 \label{sec:rarity}
-The errors concentrate on the rare families: in the test fold, family accuracy and exact match rise from 0.120 and 0.120 in the 23 families with one to four examples (25 rows, 0.86\% of the fold) to 0.301 and 0.273 with five to 19 examples (66 families, 176 rows, 6.05\%), 0.720 and 0.651 with 20 to 99 examples (59 families, 710 rows, 24.4\%) and 0.935 and 0.881 with at least 100 examples (33 families, 1,999 rows, 68.7\%). The macro averages are dominated by the tail, the exact match by the head.
+The errors concentrate on the rare families: family accuracy and exact match rise from 0.360 and 0.320 in the 23 families with one to four examples to 0.574 and 0.528 with five to 19, 0.856 and 0.770 with 20 to 99 and 0.967 and 0.918 with at least 100 examples (33 families, 1,999 rows). The macro averages are dominated by the tail and the exact match by the head, and the neural model improves at both ends: the exact match rises from 0.120 to 0.320 in the 23 rarest families and 0.881 to 0.918 in the 33 largest.
 
 \subsection{Comparison with the literature}
 \label{sec:literature}
-Table~\ref{tab:literature} places the result in context. The exact match of 0.782 and the combined macro-F1 of 0.450 are lower than the values reported for tabular DRG classification with fewer labels (57 categories, accuracy 0.9858 \cite{zhang2026intelligent}) or for case-mix reconstruction with 165,391 episodes (macro-F1 0.8738 \cite{nugroho2026inacbg}), as expected: our label space has 526 codes, 76 with a single example, and the macro average is computed over the classes present. Against text-based prediction over 738 MS-DRG codes (macro-F1 0.327 \cite{wang2024drgllama}), the coded tabular setting scores much higher, and the severity level (macro-F1 0.910) has no direct counterpart in the reviewed studies.
+Table~\ref{tab:literature} places the result in context. The exact match of 0.853 and the combined macro-F1 of 0.591 are lower than the values reported for tabular DRG classification with fewer labels (57 categories, accuracy 0.9858 \cite{zhang2026intelligent}) or for case-mix reconstruction with 165,391 episodes (macro-F1 0.8738 \cite{nugroho2026inacbg}), as expected: our label space has 526 codes, 76 of them with a single example. Against text-based prediction over 738 MS-DRG codes (macro-F1 0.327 \cite{wang2024drgllama}), the coded tabular setting scores much higher. The comparison also bounds the last contribution: the studies with the highest scores on coded tabular data use boosted trees \cite{zhang2026intelligent,nugroho2026inacbg}, while here the neural model wins; since no reviewed study controls for the label granularity, the group-based split and the imbalance, the result is a measurement on this dataset and not evidence that neural networks dominate boosted trees on administrative data.
 
 \input{tables/table4_literature.tex}

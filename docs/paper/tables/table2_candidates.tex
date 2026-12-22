@@ -1,5 +1,5 @@
 \begin{table*}[t]
-\caption{Candidate comparison under the same protocol. Cross-validation (CV) values are means $\pm$ standard deviations over the four development folds; test values come from the held-out fold 0 ($n=2{,}910$). B1 and C1 are flat models over the 526 classes; fam.\ F1 is the family macro-F1, sev.\ F1 the severity macro-F1 of the cascade read-out, top-3 the top-3 accuracy of the full GRD and wMAE the MAE of the relative weight.}
+\caption{Candidate comparison under the same protocol. Cross-validation (CV) values are means $\pm$ standard deviations over the four development folds; test values come from the held-out fold 0 ($n=2{,}910$). B1 and C1 are flat models over the 526 classes; M1, M2 and M3 are hierarchical (210 family classes and 3 severity classes). fam.\ F1 is the family macro-F1, sev.\ F1 the severity macro-F1 of the cascade read-out, top-3 the top-3 accuracy of the full GRD and wMAE the MAE of the relative weight.}
 \label{tab:candidates}
 \centering
 \footnotesize
@@ -9,10 +9,12 @@
 Model & CV fam.\ F1 & CV exact & Test fam.\ F1 & Test sev.\ F1 & Test exact & Test top-3 & Test wMAE \\
 \midrule
 B0 dummy & 0.001 $\pm$ 0.000 & 0.056 $\pm$ 0.003 & 0.001 & 0.223 & 0.054 & 0.084 & 0.512 \\
-B1 logistic, balanced & 0.507 $\pm$ 0.008 & 0.643 $\pm$ 0.015 & \textbf{0.539} & 0.762 & 0.669 & 0.863 & 0.134 \\
+B1 logistic, balanced & 0.507 $\pm$ 0.008 & 0.643 $\pm$ 0.015 & 0.539 & 0.762 & 0.669 & 0.863 & 0.134 \\
 B2 decision tree & 0.402 $\pm$ 0.011 & 0.614 $\pm$ 0.011 & 0.416 & 0.728 & 0.632 & 0.634 & 0.174 \\
 C1 flat LightGBM & 0.395 $\pm$ 0.009 & 0.645 $\pm$ 0.010 & 0.426 & 0.766 & 0.670 & 0.845 & 0.135 \\
-M1 chained LightGBM & \textbf{0.439 $\pm$ 0.008} & \textbf{0.752 $\pm$ 0.007} & 0.464 & \textbf{0.910} & \textbf{0.782} & \textbf{0.899} & \textbf{0.088} \\
+M1 chained LightGBM & 0.439 $\pm$ 0.008 & 0.752 $\pm$ 0.007 & 0.464 & 0.910 & 0.782 & 0.899 & 0.088 \\
+M2 hierarchical MLP & \textbf{0.627 $\pm$ 0.011} & \textbf{0.829 $\pm$ 0.005} & \textbf{0.647} & \textbf{0.916} & \textbf{0.853} & \textbf{0.933} & \textbf{0.072} \\
+M3 hierarchical LSTM & 0.105 $\pm$ 0.010 & 0.470 $\pm$ 0.020 & 0.151 & 0.887 & 0.557 & 0.709 & 0.163 \\
 \bottomrule
 \end{tabular}
 \end{table*}

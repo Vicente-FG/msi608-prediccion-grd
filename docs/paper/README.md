@@ -4,15 +4,20 @@ Fuentes LaTeX del artículo, en inglés, con la plantilla oficial de **IEEE Acce
 El cuerpo (Abstract + Index Terms + secciones I–VII + *Data and Code Availability*) está
 pensado para ocupar **6 páginas**; las referencias van aparte (página 7 o siguientes).
 
+**Modelo final: M2, el MLP jerárquico en PyTorch** (candidates B0, B1, B2, C1, M1, M2, M3).
+El bundle publicado es `models/final/hierarchical_model.joblib`; M1 queda conservado en
+`models/final/hierarchical_lgbm.joblib`.
+
 ## 1. Contenido de `docs/paper/`
 
 | Ruta | Qué es |
 |---|---|
-| `main.tex` | Preámbulo, front matter, abstract (246 palabras), keywords, `\input` de secciones y tablas, bibliografía |
+| `main.tex` | Preámbulo, front matter, abstract (242 palabras), keywords, `\input` de secciones y tablas, bibliografía |
 | `sections/01_introduction.tex` … `07_conclusion.tex` | Secciones I–VII |
 | `tables/table1_dataset.tex` … `table4_literature.tex` | Tablas I–IV (insertadas con `\input`) |
-| `figures/fig1_architecture.png` … `fig4_confusion_severity.png` | Figuras 1–4 |
-| `figures/make_figures.py` | Script que regenera las 4 figuras a partir de `reports/` |
+| `figures/fig1_architecture.png` … `fig4_confusion_severity.png` | Figuras 1–4 del manuscrito |
+| `figures/fig5_model_comparison.png` | Figura auxiliar: comparación de los **siete** candidatos (fuente de la Tabla II; no se inserta en el cuerpo para no gastar página) |
+| `figures/make_figures.py` | Script que regenera las 5 figuras a partir de `reports/` |
 | `refs.bib` | 22 referencias (paso 8a) |
 | `literature_matrix.md` | Matriz bibliográfica con la verificación de cada fuente (paso 8a) |
 | `template/` | Kit oficial IEEE Access (13-05-2026): `ieeeaccess.cls`, `IEEEtran.cls`, `IEEEtran.bst`, `spotcolor.sty`, logos y fuentes T1. Procedencia y notas en `template/SOURCE.md` |
@@ -56,11 +61,21 @@ Si el cuerpo se pasa de 6 páginas, el margen está en el texto, no en las refer
 `refs.bib`, las figuras o las tablas. Si sobran páginas, hay margen para ampliar la discusión de
 V-F o las limitaciones de la sección VI.
 
+**Estado del texto.** Con el cambio de modelo (M1 → M2) el cuerpo creció en ~300 palabras: se
+recortó el texto de III-D/III-E, V-D/V-E, II y VI hasta dejar el cuerpo en **3.899 palabras
+contadas** (abstract incluido), dentro del rango objetivo de 3.300–3.900. La Fig. 1 creció
+0,5 in respecto de la versión anterior (el diagrama del MLP ocupa más alto que el de LightGBM) y
+la Tabla II tiene dos filas más, así que el margen de página es **menor que en la versión
+anterior**: si Overleaf muestra 7 páginas de cuerpo, recortar primero V-D/V-E y luego
+III-D/III-E, nunca las referencias, las figuras ni las tablas.
+
 **Estimación de espacio usada** (geometría leída de `ieeeaccess.cls`: `\textwidth` 177,53 mm,
 `\columnwidth` 85,29 mm, `\textheight` 672 pt, cuerpo Times 10/12 pt ≈ 56 líneas por columna):
 el bloque de título+abstract, las 4 figuras y las 4 tablas consumen ≈ 2,3 páginas, de modo que en
-6 páginas caben ≈ 3.900 palabras de texto. El manuscrito tiene **3.601 palabras contadas**
-(≈ 3.440 renderizadas, descontando comandos y comentarios), es decir, con margen de ≈ 0,4 página. Un recuento independiente de la verificación obtain ≈ 3.465 palabras renderizadas (otra convención de tokenización), así que el margen real está entre 0,3 y 0,4 página.
+6 páginas caben ≈ 3.900 palabras de texto. El manuscrito tiene **3.899 palabras contadas**
+(≈ 3.780 renderizadas, descontando comandos y comentarios), es decir, con un margen muy
+escaso; la verificación independiente obtain ≈ 3.790 palabras renderizadas (otra convención de
+tokenización).
 
 ## 4. Placeholders que hay que reemplazar antes de enviar
 
@@ -87,14 +102,14 @@ esa línea.
 | Objetivo | Sección I, último párrafo y lista de contribuciones |
 | Metodología: dataset | III-A (14.561 altas, 68 columnas, catálogos oficiales) |
 | Metodología: proceso | III-C (preprocesamiento y features), III-D (modelos), III-E (protocolo) |
-| Metodología: técnicas | III-D (5 candidatos + arquitectura encadenada) y III-E (búsqueda de hiperparámetros) |
+| Metodología: técnicas | III-D (7 candidatos + arquitectura MLP/LSTM) y III-E (búsqueda de hiperparámetros) |
 | Métricas justificadas | III-E (macro-F1 por el desbalance; métricas económicas por el peso relativo) |
 | Análisis de datos | Sección IV + Tabla I + Fig. 2 |
 | Experimentos y discusión | Sección V (V-A a V-F) |
 | Justificación de entradas y salidas | III-A/III-B/III-C (67 columnas de entrada; salida = código de 6 dígitos; el peso relativo nunca es feature) + Fig. 1 |
-| Comparación con candidatos | V-A + Tabla II |
-| Arquitectura | III-D + Fig. 1 |
-| Visualización del entrenamiento | V-C + Fig. 3 |
+| Comparación con candidatos | V-A + Tabla II (7 candidatos) + `fig5_model_comparison.png` |
+| Arquitectura | III-D + Fig. 1 (MLP jerárquico) |
+| Visualización del entrenamiento | V-C + Fig. 3 (curvas de épocas del MLP) |
 | Análisis de desempeño | V-D y V-E + Fig. 4 |
 | Comparación con la literatura | V-F + Tabla IV |
 | Conclusiones | Sección VII |
@@ -102,10 +117,25 @@ esa línea.
 
 ## 6. Notas de implementación y desviaciones
 
-- **Figuras regeneradas en inglés.** Las figuras de `reports/` están en español y el artículo va en
-  inglés, así que `figures/make_figures.py` las regenera a partir de los mismos datos verificados
+- **Modelo final cambiado (M1 → M2).** El manuscrito describe ahora el MLP jerárquico de
+  PyTorch: trunk denso 6.231 → 256 → 128 (ReLU, dropout 0,2), cabeza de familia 128 → 210 y
+  cabeza de severidad 128 + 210 → 64 → 3, con la regla de producto sobre las 526 parejas
+  observadas. Todas las cifras del texto salen de `reports/results/` (M2 es el `final_model`
+  de `metrics.json`).
+- **Figuras regeneradas en inglés.** Las figuras de `reports/` están en español y el artículo va
+  en inglés, así que `figures/make_figures.py` las regenera a partir de los mismos datos verificados
   (`reports/eda/tables/*.csv`, `reports/results/learning_curves.json`,
-  `reports/results/metrics.json`). No se copió ninguna cifra de corridas `--quick` ni de dry run.
+  `reports/results/metrics.json`, `reports/results/tables/model_comparison.csv`). No se copió
+  ninguna cifra de corridas `--quick` ni de dry run.
+- **Fig. 3 usa las curvas neuronales.** `learning_curves.json` tiene dos estructuras: `runs`
+  (curvas de boosting de M1, eje x = iteraciones) y `nn_runs` → `M2` / `M3` (curvas del MLP y del
+  LSTM, eje x = épocas, con `device: cuda`). La Fig. 3 del manuscrito se dibuja desde
+  `nn_runs["M2"]` y el eje se rotula *Epoch*; la leyenda del caption dice "per epoch".
+- **Fig. 1 se redibujó** con la arquitectura del MLP (antes era el esquema de LightGBM), con
+  ajuste automático del tamaño de fuente para que ninguna etiqueta se salga de su caja.
+- **Fig. 5 (auxiliar).** El script genera además la comparación de los siete candidatos; queda
+  en `figures/` pero **no** se inserta en el cuerpo para no gastar página (la Tabla II lleva las
+  mismas cifras).
 - **Arquitectura en PNG (matplotlib), no TikZ**, porque no era posible verificar la compilación
   localmente.
 - **Kit oficial en `template/` y aplanado en la raíz del zip.** En el repositorio `main.tex` usa
@@ -118,21 +148,26 @@ esa línea.
   sí imprime la URL como `[Online]. Available: https://doi.org/…` (paquete `url` ya cargado).
 - **Tabla II:** la columna `Test top-3` es el top-3 del **GRD combinado** (no el de familia); el
   significado de cada abreviatura (`fam. F1`, `sev. F1`, `wMAE`) está en el caption.
-- **Tabla III:** `F2 +codes`, `F3 +principal`, `F4 +chapters` son bloques acumulativos sobre `F0`.
+- **Tabla III:** `F2 +codes`, `F3 +principal`, `F4 +chapters` son bloques acumulativos sobre `F0`;
+  es la ablación del **modelo final** (M2), entrenada en los folds 1--3 y evaluada en el fold 4.
 - **Verificadores no incluidos en el zip:** el conteo de palabras y las comprobaciones de citas,
   etiquetas, `\input`, figuras y anchos de tabla se hicieron con scripts fuera del repositorio.
 
 ## 7. Cifras de validación (última corrida)
 
-- Cuerpo: **3.601 palabras** — `main.tex` 465 (incluye el abstract de 246), I 351, II 382, III 866,
-  IV 336, V 731, VI 292, VII 178. Tablas: 587 palabras (captions + celdas).
-- Abstract: 246 palabras (límite IEEE Access: 150–250).
+- Cuerpo: **3.899 palabras** — `main.tex` 384 (incluye el abstract de 242), I 342, II 458, III 1.066,
+  IV 262, V 833, VI 362, VII 192. Tablas: 675 palabras (captions + celdas).
+- Abstract: 242 palabras (límite IEEE Access: 150–250).
 - `refs.bib`: 22 entradas, sin duplicados; **22 claves citadas, ninguna ausente y ninguna sin citar**.
-- 27 etiquetas y 9 `\ref`, ninguno colgante; los 11 `\input` y las 4 figuras existen.
+- 27 etiquetas y 9 `\ref`, ninguno colgante; los 11 `\input` y las 5 figuras existen.
 - 4 figuras y 4 tablas en el cuerpo; balance de llaves 0 en todos los archivos; sin decimales con coma.
+- Cifras del texto cotejadas contra `reports/results/`: `metrics.json`, `tables/model_comparison.csv`,
+  `tables/results_ablation.csv`, `tables/error_by_rarity.csv`, `tables/per_class_metrics.csv`,
+  `learning_curves.json` y `models/final/metadata.json`.
 - Ancho estimado de las tablas (estimación pesimista a 0,50 em por carácter): Tabla I 224,0 pt
   (columna 241,9 pt), Tabla II 464,0 pt y Tabla IV 443,5 pt (`\textwidth` 504,2 pt), Tabla III
-  236,0 pt (columna 241,9 pt).
+  236,0 pt (columna 241,9 pt). La Tabla II no ensancha: sus dos filas nuevas no ensanchan ninguna
+  columna, solo suman altura.
 
 ## 8. No verificado
 

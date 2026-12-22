@@ -32,7 +32,7 @@
 \history{Date of publication xxxx 00, 0000, date of current version xxxx 00, 0000.}
 \doi{10.1109/ACCESS.XXXXXXX}
 
-\title{Two-Level Gradient Boosting for Predicting the Diagnosis-Related Group of Hospital Discharges from Coded Administrative Data}
+\title{Hierarchical Neural Network for Predicting the Diagnosis-Related Group of Hospital Discharges from Coded Administrative Data}
 
 \author{[Author 1]\authorrefmark{1}, [Author 2]\authorrefmark{1}, AND [Author 3]\authorrefmark{2}}
 
@@ -47,11 +47,11 @@
 \corresp{Corresponding author: [Author 1] (e-mail: author1@example.org).}
 
 \begin{abstract}
-Diagnosis-related groups (DRGs) classify hospital discharges by diagnosis, procedure and severity, and in Chile they drive hospital payment through the national health fund. This study predicts the complete six-digit DRG code of a discharge from routinely coded administrative data only: 35 ICD-10 diagnosis slots, 30 ICD-9-CM procedure slots, age and sex. The dataset contains 14,561 discharges, 526 codes, 210 families and three severity levels, with an extremely unbalanced distribution: the most frequent code covers 5.58\% of the discharges and 76 codes appear once. We formulate the task as a two-level chained classification: a LightGBM model estimates the family (210 classes) and a second one estimates the severity (3 classes) conditioned on the family; the final code is the argmax of the product over the five most probable families, restricted to the 526 observed family--severity pairs, so the model never returns a non-existent code. Validation uses a grouped stratified five-fold partition with the hash of the input vector as group, and one fold is evaluated only once. On the 2,910 held-out discharges the model reaches a family accuracy of 0.837, a family macro-F1 of 0.464, a severity macro-F1 of 0.910, an exact match of 0.782 on the full code, a top-3 accuracy of 0.899 and a mean absolute error of 0.0885 on the relative weight used for payment, against 0.670 exact match for a flat 526-class LightGBM. Because the grouper derives the code from the same inputs, the model reproduces the grouper instead of predicting at admission.
+Diagnosis-related groups (DRGs) classify hospital discharges by diagnosis, procedure and severity, and in Chile they drive hospital payment. This study predicts the complete six-digit GRD code of a discharge from coded administrative data only: 35 ICD-10 diagnosis slots, 30 ICD-9-CM procedure slots, age and sex. The dataset contains 14,561 discharges, 526 codes, 210 families and three severity levels; 76 codes appear once. We formulate the task as a two-level chained classification and compare seven candidates under one protocol: flat and hierarchical gradient boosting and two neural models. The final model is a hierarchical multilayer perceptron in PyTorch: a dense trunk over 6,231 sparse features (256 then 128 units, ReLU and dropout) feeds a 210-way family head and a severity head conditioned on the family; the code is the argmax of the product over the five most probable families, restricted to the 526 observed pairs. On the 2,910 held-out discharges it reaches an exact match of 0.853, a combined macro-F1 of 0.591, a severity macro-F1 of 0.916 and a mean absolute error of 0.0719 on the relative weight, against 0.782 for the chained LightGBM and 0.670 for the flat one. The network therefore outperforms gradient boosting on this tabular problem; the recurrent baseline does not. Because the grouper derives the code from the same inputs, the model reproduces it instead of predicting at admission.
 \end{abstract}
 
 \begin{keywords}
-Administrative health data, case-mix, diagnosis-related groups, gradient boosting, hierarchical classification, ICD-10, machine learning, severity.
+Administrative health data, case-mix, diagnosis-related groups, gradient boosting, hierarchical classification, ICD-10, multilayer perceptron, neural networks, severity.
 \end{keywords}
 
 \titlepgskip=-21pt

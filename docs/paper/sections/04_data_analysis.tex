@@ -1,12 +1,11 @@
 \section{Data Analysis}
 \label{sec:eda}
 
-Table~\ref{tab:dataset} summarises the dataset and the quality checks. Completeness is high in the principal slots and falls with the slot position: \texttt{Diag 01} and \texttt{Proced 01} are complete, whereas the last slots are empty in 99.81\% and 92.70\% of the rows (Fig.~\ref{fig:eda}(b)). The missingness is structural, because a discharge lists only the recorded codes, so empty cells are informative rather than a defect. The catalogue checks show that 3,646 of the 3,648 ICD-10 codes and all 903 ICD-9-CM codes are official, the two missing codes (U08.9, U09.9) fall back to chapter U, and all 526 GRD codes exist in the IR-GRD version 3.1 catalogue.
+Table~\ref{tab:dataset} summarises the dataset and the quality checks. Completeness is high in the principal slots and falls with the slot position: \texttt{Diag 01} and \texttt{Proced 01} are complete, whereas the last slots are empty in 99.81\% and 92.70\% of the rows (Fig.~\ref{fig:eda}(b)). The missingness is structural, because a discharge lists only the recorded codes. The catalogue checks show that 3,646 of the 3,648 ICD-10 codes and all 903 ICD-9-CM codes are official, the two missing codes (U08.9, U09.9) fall back to chapter U, and all 526 GRD codes exist in the IR-GRD version 3.1 catalogue.
 
 \input{tables/table1_dataset.tex}
 
-The label distribution is the main difficulty (Fig.~\ref{fig:eda}(a)): the largest family has 1,220 rows and the median 19, 76 codes appear once, 199 fewer than five times, and 119 codes cover 80\% of the discharges. Severity is more balanced (50.2\%, 23.7\% and 26.1\% of the rows), and 178 of the 210 families have at least two severity levels, so the second level is informative for most families.
-
+The label distribution is the main difficulty (Fig.~\ref{fig:eda}(a)): the largest family has 1,220 rows and the median 19, 76 codes appear once, 199 fewer than five times, and 119 codes cover 80\% of the discharges. Severity is more balanced (50.2\%, 23.7\% and 26.1\% of the rows), and 178 of the 210 families have at least two severity levels, so the second level is informative.
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{figures/fig2_eda.png}
@@ -14,4 +13,4 @@ The label distribution is the main difficulty (Fig.~\ref{fig:eda}(a)): the large
 \label{fig:eda}
 \end{figure*}
 
-Outliers and truncation were inspected rather than removed. Age ranges from 0 to 121: 1,395 rows have age 0, 99 are above 90 and two above 100. Truncation is visible in 1,063 rows at the cap of 30 procedures and 28 rows at the cap of 35 diagnoses, and both flags are kept as features; 817 rows repeat a procedure code and 1,249 contain a chapter U code, the most frequent being U07.1. Finally, 144 rows are exact duplicates and 156 share an identical feature vector with another row; they are kept, because removing them would delete rare classes, and the validation groups them so that no vector is split between folds.
+Outliers and truncation were inspected rather than removed. Age ranges from 0 to 121: 1,395 rows have age 0 and 99 are above 90, and truncation is visible in 1,063 rows at the cap of 30 procedures and 28 rows at the cap of 35 diagnoses, both kept as features; Finally, 144 rows are exact duplicates and 156 share an identical feature vector with another row; they are kept because removing them would delete rare classes, and the validation groups them.

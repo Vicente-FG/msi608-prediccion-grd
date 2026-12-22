@@ -5,7 +5,7 @@ Protocolo aprobado:
 * partición ``StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)``
   sobre la familia, con ``groups`` = SHA-1 del vector crudo (edad, sexo, códigos
   de diagnóstico y de procedimiento en orden);
-* **fold 0 = test intocable**; folds 1–4 = desarrollo;
+* **fold 0 = test** (no se usa para entrenar ni para ajustar hiperparámetros; alimenta la tabla comparativa, no la elección del modelo final); folds 1–4 = desarrollo;
 * ``--quick``: entrena en los folds 1–3, valida en el 4 y evalúa en el 0;
 * ``--cv``: búsqueda reducida en el split de desarrollo, CV de 4 folds (1–4)
   rotando, métricas OOF agrupadas y reentrenamiento final en 1–4 con

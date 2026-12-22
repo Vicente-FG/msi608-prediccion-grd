@@ -816,7 +816,9 @@ class CourseLSTM(NeuralHierarchicalModel):
 
     Correcciones aplicadas: vocabulario ajustado **solo con train**, secuencia de
     65 posiciones (``Diag01..35`` + ``Proced01..30``) con token 0 = PAD/UNK,
-    split del proyecto (fold 0 intocable), objetivo jerárquico (cabeza de
+    split del proyecto (fold 0 = test, sin uso para entrenar ni para ajustar
+    hiperparámetros; la elección del modelo final se hace con la CV de los
+    folds 1–4), objetivo jerárquico (cabeza de
     familia de 210 clases y cabeza de severidad de 3 clases condicionada al
     one-hot de la familia) y la misma regla de producto de ``grd/metrics.py``.
     """

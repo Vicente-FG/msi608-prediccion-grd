@@ -34,6 +34,7 @@ def main() -> int:
     if not metrics_path.exists():
         raise FileNotFoundError(f"falta {metrics_path}; ejecute antes: python scripts/02_train.py --cv")
     doc = json.loads(metrics_path.read_text(encoding="utf-8"))
+    final_name = doc.get("final_model", {}).get("name", "M1")
 
     written: list[str] = []
     metadata_path = train.METADATA_PATH
@@ -56,7 +57,7 @@ def main() -> int:
                 evaluate.plot_learning_curves(
                     {f"fold {k}": v for k, v in runs.items()},
                     figures / "learning_curves.png",
-                    "Curvas de aprendizaje — M1 (CV 4 folds sobre el desarrollo)",
+                    f"Curvas de aprendizaje — {final_name} (CV 4 folds sobre el desarrollo)",
                 )
             )
         )
@@ -72,7 +73,7 @@ def main() -> int:
             evaluate.plot_confusion_severity(
                 final_test["severity_cascade"]["confusion"],
                 figures / "confusion_severity.png",
-                "Matriz de confusión de severidad — M1 (test, fold 0)",
+                f"Matriz de confusión de severidad — {final_name} (test, fold 0)",
             )
         )
     )

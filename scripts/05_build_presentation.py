@@ -810,7 +810,7 @@ def slide_metodologia(prs: Presentation, metadata: dict | None) -> None:
                 "space_after": 6,
             },
             {
-                "text": "**Protocolo común:** los siete candidatos compiten con el mismo FeatureSpec y los mismos splits. El fold 0 no se usó para entrenar ni para ajustar hiperparámetros; la elección del modelo final se hace con las métricas de validación cruzada de los folds 1–4 (ADR 0003) y el fold 0 se evalúa una sola vez, al cierre, para reportar el desempeño del modelo elegido (20 % de test, n = 2.910).",
+                "text": "**Protocolo común:** los siete candidatos compiten con el mismo FeatureSpec y los mismos splits. El fold 0 no se usó para entrenar ni para ajustar hiperparámetros: se evalúa en los siete candidatos para alimentar la tabla comparativa que se publica, pero esa evaluación no interviene en la elección del modelo final, que se toma antes, con las métricas de validación cruzada de los folds 1–4 (ADR 0003) (20 % de test, n = 2.910).",
                 "size": 12.5,
                 "bullet": "•",
                 "space_after": 6,
@@ -1031,9 +1031,9 @@ def slide_experimentos(prs: Presentation, comparison: list[dict] | None, example
         LEFT,
         table_bottom + 0.08,
         7.6,
-        f"Test = fold 0 (n = {n_test}) para los siete candidatos; la elección del modelo final se hace "
-        "con las métricas de validación cruzada de los folds 1–4 (ADR 0003) y el fold 0 se evalúa una "
-        "sola vez, al cierre, para reportar el desempeño del modelo elegido.",
+        f"Test = fold 0 (n = {n_test}) para los siete candidatos: esa evaluación alimenta la tabla "
+        "comparativa que se publica, pero no interviene en la elección del modelo final, que se toma "
+        "antes, con las métricas de validación cruzada de los folds 1–4 (ADR 0003).",
         size=11,
     )
 
@@ -1171,7 +1171,7 @@ def slide_conclusion(prs: Presentation, comparison: list[dict] | None) -> None:
     conclusions = [
         "El problema está bien formulado y es reproducible: 526 GRD = 210 familias con hasta 3 niveles de severidad, con features 100 % disponibles en el egreso codificado.",
         "La formulación jerárquica familia → severidad es la apuesta metodológica, apoyada en DRG-LLaMA (top-1 de 52,0 % a 67,8 % / 67,5 %).",
-        "El diseño de validación (StratifiedGroupKFold agrupado por hash del vector de features) evita la fuga por duplicados. El fold 0 no se usó para entrenar ni para ajustar hiperparámetros; la elección del modelo final se hace con las métricas de validación cruzada de los folds 1–4 (ADR 0003) y el fold 0 se evalúa una sola vez, al cierre, para reportar el desempeño del modelo elegido.",
+        "El diseño de validación (StratifiedGroupKFold agrupado por hash del vector de features) evita la fuga por duplicados. El fold 0 no se usó para entrenar ni para ajustar hiperparámetros: se evalúa en los siete candidatos para alimentar la tabla comparativa que se publica, pero esa evaluación no interviene en la elección del modelo final, que se toma antes, con las métricas de validación cruzada de los folds 1–4 (ADR 0003).",
     ]
     if summary:
         best = summary["rows"][0]
@@ -1351,12 +1351,13 @@ STALE_TEXT = [
     # redacción previa del protocolo del fold 0 (ver ADR 0003)
     "el fold 0 no se usó para elegir modelos",
     "fold 0 intocable",
+    "se evalúa una sola vez, al cierre",
 ]
 #: Redacción del protocolo del fold 0 que debe aparecer en el deck.
 FOLD0_PROTOCOL = (
     "el fold 0 no se usó para entrenar ni para ajustar hiperparámetros",
     "folds 1–4",
-    "se evalúa una sola vez, al cierre",
+    "no interviene en la elección",
 )
 
 

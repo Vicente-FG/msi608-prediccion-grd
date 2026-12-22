@@ -75,6 +75,11 @@ SELECTION_RULE = (
     "suma de los tres (todos en [0,1]); desempate por exact-match y luego por nombre"
 )
 
+#: Fuente de las métricas del ranking: los folds 1-4 (desarrollo). El fold 0
+#: (test) queda fuera de la decisión y se usa una sola vez, al final, para
+#: reportar el desempeño del modelo ya elegido (ADR 0003).
+SELECTION_SOURCE = "cv_folds_1_4"
+
 GIT_EXE = r"C:\Program Files\Git\cmd\git.exe"
 
 #: Grilla reducida de la familia (≤4) y de la severidad (≤3).
@@ -1160,22 +1165,28 @@ def _oof_score(ds: Dataset, dev_idx: np.ndarray, pooled: Mapping[str, Any]) -> d
 
 
 def rank_candidates(candidates: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Ranking de candidatos por el criterio del ADR 0003.
+    """Ranking de candidatos por el criterio del ADR 0003 sobre los folds 1-4.
 
-    Cada candidato se evalúa una sola vez en el fold 0 (evaluación de cierre) y
-    se ordena por la suma de exact-match del GRD, macro-F1 combinado y
-    macro-F1 de severidad (cascada). Los tres términos están en [0, 1], de modo
-    que la suma es comparable entre candidatos; el desempate es el exact-match
-    y, a igualdad, el nombre del modelo.
+    El ranking se calcula con las métricas de **validación cruzada del
+    desarrollo** (media de los folds 1–4): el fold 0 (test) no interviene en
+    la elección del modelo final. El fold 0 se usa una sola vez, al final,
+    para reportar el desempeño del modelo ya elegido.
+
+    Cada candidato se ordena por la suma de exact-match del GRD, macro-F1
+    combinado y macro-F1 de severidad (cascada). Los tres términos están en
+    [0, 1], de modo que la suma es comparable entre candidatos; el desempate
+    es el exact-match y, a igualdad, el nombre del modelo. Un candidato sin
+    métricas de CV no se puede ordenar con el protocolo y queda fuera del
+    ranking.
     """
     rows: list[dict[str, Any]] = []
     for name, entry in candidates.items():
-        test = entry.get("test")
-        if not test:
+        mean = ((entry.get("cv") or {}).get("mean") or {})
+        if not mean:
             continue
-        exact = float(test["combined"]["exact_accuracy"])
-        combined = float(test["combined"]["macro_f1"])
-        severity = float(test["severity_cascade"]["macro_f1"])
+        exact = float(mean["combined_exact_accuracy"])
+        combined = float(mean["combined_macro_f1"])
+        severity = float(mean["severity_cascade_macro_f1"])
         rows.append(
             {
                 "model": name,
@@ -1452,7 +1463,21 @@ def run_cv(
             extra={"fields": {"candidate": name, "oof_family_macro_f1": round(oof_block["family"]["macro_f1"], 4), "oof_exact_accuracy": round(oof_block["combined"]["exact_accuracy"], 4)}},
         )
 
+    # --- selección del modelo final (criterio del ADR 0003, folds 1-4) --------- #
+    # La decisión se toma ANTES de tocar el fold 0: el ranking usa las métricas
+    # de validación cruzada del desarrollo (folds 1-4). El fold 0 (test) se usa
+    # una sola vez, al final, para reportar el desempeño del modelo ya elegido.
+    ranking = rank_candidates(doc["candidates"])
+    doc["selection"] = {"rule": SELECTION_RULE, "source": SELECTION_SOURCE, "ranking": ranking}
+    winner = ranking[0]["model"] if ranking else "M1"
+    logger.info(
+        "selección del modelo final",
+        extra={"fields": {"winner": winner, "source": SELECTION_SOURCE, "ranking": [{k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()} for row in ranking]}},
+    )
+
     # --- reentrenamiento final en folds 1-4 y evaluación en test (fold 0) ------- #
+    # Los bloques de test de cada candidato alimentan la tabla comparativa
+    # publicada: son **informe**, no criterio (la elección ya se hizo arriba).
     final_candidates: dict[str, Candidate] = {}
     final_names = list(doc["candidates"]) + [n for n in ("C1", "B1") if n not in doc["candidates"]]
     for name in final_names:
@@ -1533,15 +1558,7 @@ def run_cv(
         final_outcomes[name] = outcome
         final_preds[name] = test_pred
 
-    # --- selección del modelo final (criterio del ADR 0003) -------------------- #
-    ranking = rank_candidates(doc["candidates"])
-    doc["selection"] = {"rule": SELECTION_RULE, "ranking": ranking}
-    winner = ranking[0]["model"] if ranking else "M1"
-    logger.info(
-        "selección del modelo final",
-        extra={"fields": {"winner": winner, "ranking": [{k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()} for row in ranking]}},
-    )
-
+    # --- publicación del modelo final (ya elegido por el ranking de CV) ------- #
     final_outcome: TrainOutcome | None = final_outcomes.get(winner)
     final_test_block: dict[str, Any] | None = doc["candidates"].get(winner, {}).get("test")
     if final_outcome is not None and final_test_block is not None:

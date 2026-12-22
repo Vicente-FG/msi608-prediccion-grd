@@ -157,6 +157,89 @@ def test_set_seed_is_reproducible():
     assert a == b
 
 
+def _tiny_mlp(small, seed: int = 42):
+    """M2 mínimo (pocas features) para comparar inicializaciones."""
+    return nn.make_hierarchical_mlp(
+        list(small.families),
+        list(small.valid_pairs),
+        n_features=24,
+        hidden_sizes=(8, 4),
+        severity_hidden=3,
+        seed=seed,
+        device="cpu",
+    )
+
+
+def _tiny_lstm(small, seed: int = 42):
+    """M3 mínimo para comparar inicializaciones."""
+    return nn.make_course_lstm(
+        list(small.families),
+        list(small.valid_pairs),
+        vocab_size=17,
+        seq_len=65,
+        seed=seed,
+        device="cpu",
+    )
+
+
+def _assert_same_state_dict(first, second) -> None:
+    state_first = first.state_dict()
+    state_second = second.state_dict()
+    assert set(state_first) == set(state_second)
+    for key in state_first:
+        assert nn.torch.equal(state_first[key], state_second[key]), key
+
+
+def test_initial_weights_depend_only_on_the_model_seed(small):
+    """Los pesos iniciales no dependen del estado de la RNG global.
+
+    La inicialización de ``nn.Linear`` consume la RNG global de torch: si la
+    semilla se fija **después** de construir el modelo, dos procesos con la
+    misma semilla arrancan con pesos distintos. Este test perturba la RNG
+    global entre dos construcciones y exige el mismo ``state_dict`` inicial.
+    """
+    first = _tiny_mlp(small)
+    nn.torch.manual_seed(1234)  # perturbación deliberada de la RNG global
+    second = _tiny_mlp(small)
+    _assert_same_state_dict(first, second)
+
+
+def test_initial_weights_depend_only_on_the_model_seed_for_lstm(small):
+    """Lo mismo para M3 (LSTM): la inicialización es reproducible."""
+    first = _tiny_lstm(small)
+    nn.torch.manual_seed(4321)
+    second = _tiny_lstm(small)
+    _assert_same_state_dict(first, second)
+
+
+def test_trained_weights_are_reproducible_with_the_same_seed(small):
+    """Dos entrenamientos con la misma semilla dan los mismos pesos.
+
+    No basta con comparar predicciones: se comparan los pesos finales, que
+    revelan cualquier divergencia en la inicialización.
+    """
+    candidate = _candidate("nn_mlp", _mlp_params(seed=42), "M2")
+    first = train.fit_candidate(candidate, small, np.arange(len(small)))
+    nn.torch.manual_seed(999)
+    second = train.fit_candidate(candidate, small, np.arange(len(small)))
+    _assert_same_state_dict(first.model, second.model)
+
+
+def test_building_a_neural_model_does_not_perturb_the_global_rng(small):
+    """Construir un modelo neuronal no debe alterar la RNG global de torch.
+
+    La siembra de la inicialización va acotada al constructor: el resto del
+    proceso (candidatos de árboles, que usan ``random_state`` propio) sigue
+    viendo el mismo estado de la RNG que antes.
+    """
+    nn.torch.manual_seed(7)
+    before = nn.torch.rand(4).tolist()
+    nn.torch.manual_seed(7)
+    _tiny_mlp(small)
+    after = nn.torch.rand(4).tolist()
+    assert before == after
+
+
 # --------------------------------------------------------------------------- #
 # Dispositivo
 # --------------------------------------------------------------------------- #

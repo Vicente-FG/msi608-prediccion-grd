@@ -24,17 +24,24 @@ de modo que :func:`grd.metrics.rank_combined` y
 :func:`grd.train.evaluate_model` funcionan sin cambios.
 
 Determinismo: se fijan las semillas de ``random``, ``numpy`` y ``torch`` y se
-activa ``torch.use_deterministic_algorithms(True, warn_only=True)``. En CPU la
-reproducibilidad es **exacta** (misma semilla → mismos pesos y mismas
-predicciones); en GPU es **hasta precisión numérica** (las reducciones de
-cuantización y los algoritmos no deterministas de CUDA pueden alterar los
-últimos dígitos).
+activa ``torch.use_deterministic_algorithms(True, warn_only=True)``. La siembra
+se aplica **antes de construir el modelo**: la inicialización de ``nn.Linear``,
+``nn.Embedding`` y ``nn.LSTM`` consume la RNG global de torch, de modo que una
+semilla fijada más tarde (al inicio de ``fit()``) llegaría demasiado tarde y dos
+procesos con la misma semilla arrancarían con pesos distintos. Por eso el
+constructor siembra la RNG **acotada a la inicialización** (el estado global de
+la RNG se restaura al salir, para no alterar el resto del proceso) y ``fit()``
+vuelve a sembrar antes de entrenar. En CPU la reproducibilidad es **exacta**
+(misma semilla → mismos pesos y mismas predicciones); en GPU es **hasta
+precisión numérica** (las reducciones de cuantización y los algoritmos no
+deterministas de CUDA pueden alterar los últimos dígitos).
 """
 
 from __future__ import annotations
 
+import contextlib
 import random
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Iterator, Sequence
 
 import numpy as np
 import pandas as pd
@@ -79,6 +86,29 @@ def set_seed(seed: int = DEFAULT_SEED) -> None:
     torch.use_deterministic_algorithms(True, warn_only=True)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
+
+
+@contextlib.contextmanager
+def seeded_rng(seed: int = DEFAULT_SEED) -> Iterator[None]:
+    """Siembra la RNG de torch **dentro** del bloque y restaura el estado global.
+
+    La inicialización de los pesos (``nn.Linear``, ``nn.Embedding``, ``nn.LSTM``)
+    consume la RNG global de torch. Sembrarla de forma acotada —en lugar de
+    dejar que la RNG global avance— garantiza que la inicialización dependa
+    solo de la semilla del modelo y que el resto del proceso (candidatos de
+    árboles, que usan su propio ``random_state``) no cambie de comportamiento.
+    """
+    cpu_state = torch.random.get_rng_state()
+    cuda_states = torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None
+    try:
+        torch.manual_seed(int(seed))
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(int(seed))
+        yield
+    finally:
+        torch.random.set_rng_state(cpu_state)
+        if cuda_states is not None:
+            torch.cuda.set_rng_state_all(cuda_states)
 
 
 def resolve_device(device: str = "auto") -> torch.device:
@@ -295,6 +325,17 @@ class NeuralHierarchicalModel(nn.Module):
     # ------------------------------------------------------------------ #
     # Ganchos que implementan las subclases
     # ------------------------------------------------------------------ #
+    @contextlib.contextmanager
+    def _seeded_init(self) -> Iterator[None]:
+        """Inicialización determinista de los pesos (semilla acotada al bloque).
+
+        Las subclases construyen sus capas dentro de este bloque: la
+        inicialización aleatoria de torch queda determinada por ``self.seed``
+        y no por el estado de la RNG del proceso.
+        """
+        with seeded_rng(self.seed):
+            yield
+
     def _prepare(self, X: Any) -> Any:  # pragma: no cover - interfaz
         raise NotImplementedError
 
@@ -686,17 +727,21 @@ class HierarchicalMLP(NeuralHierarchicalModel):
         h0 = int(hidden_sizes[0])
         h1 = int(hidden_sizes[1])
         self.hidden_sizes = (h0, h1)
-        self.input_layer = nn.Linear(self.n_features, h0)
-        self.hidden = nn.Linear(h0, h1)
-        self.act = nn.ReLU()
-        self.drop = nn.Dropout(float(dropout))
-        self.family_head = nn.Linear(h1, self.n_families)
-        self.severity_head = nn.Sequential(
-            nn.Linear(h1 + self.n_families, int(severity_hidden)),
-            nn.ReLU(),
-            nn.Dropout(float(dropout)),
-            nn.Linear(int(severity_hidden), self.n_severities),
-        )
+        # La siembra va ANTES de crear las capas: su inicialización consume la
+        # RNG global de torch (si se sembrara después, dos procesos con la
+        # misma semilla arrancarían con pesos distintos).
+        with self._seeded_init():
+            self.input_layer = nn.Linear(self.n_features, h0)
+            self.hidden = nn.Linear(h0, h1)
+            self.act = nn.ReLU()
+            self.drop = nn.Dropout(float(dropout))
+            self.family_head = nn.Linear(h1, self.n_families)
+            self.severity_head = nn.Sequential(
+                nn.Linear(h1 + self.n_families, int(severity_hidden)),
+                nn.ReLU(),
+                nn.Dropout(float(dropout)),
+                nn.Linear(int(severity_hidden), self.n_severities),
+            )
         # Escala fija del bloque numérico plegada en la primera capa: la edad
         # (0–100) no debe dominar el inicio del entrenamiento.
         scale = np.ones(self.n_features, dtype=np.float32)
@@ -792,16 +837,19 @@ class CourseLSTM(NeuralHierarchicalModel):
         super().__init__(families, valid_pairs, **kwargs)
         self.vocab_size = int(vocab_size)
         self.seq_len = int(seq_len)
-        self.embedding = nn.Embedding(self.vocab_size, int(embedding_dim), padding_idx=0)
-        self.emb_dropout = nn.Dropout(float(dropout))
-        self.lstm = nn.LSTM(int(embedding_dim), int(lstm_hidden), batch_first=True)
-        self.family_head = nn.Linear(int(lstm_hidden), self.n_families)
-        self.severity_head = nn.Sequential(
-            nn.Linear(int(lstm_hidden) + self.n_families, int(severity_hidden)),
-            nn.ReLU(),
-            nn.Dropout(float(dropout)),
-            nn.Linear(int(severity_hidden), self.n_severities),
-        )
+        # La siembra va ANTES de crear las capas (embedding y LSTM): su
+        # inicialización consume la RNG global de torch.
+        with self._seeded_init():
+            self.embedding = nn.Embedding(self.vocab_size, int(embedding_dim), padding_idx=0)
+            self.emb_dropout = nn.Dropout(float(dropout))
+            self.lstm = nn.LSTM(int(embedding_dim), int(lstm_hidden), batch_first=True)
+            self.family_head = nn.Linear(int(lstm_hidden), self.n_families)
+            self.severity_head = nn.Sequential(
+                nn.Linear(int(lstm_hidden) + self.n_families, int(severity_hidden)),
+                nn.ReLU(),
+                nn.Dropout(float(dropout)),
+                nn.Linear(int(severity_hidden), self.n_severities),
+            )
 
     # ------------------------------------------------------------------ #
     def _prepare(self, X: Any) -> torch.Tensor:

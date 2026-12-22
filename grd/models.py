@@ -16,6 +16,10 @@ Candidatos de comparación:
 * ``B1`` — regresión logística multinomial dispersa (plana, clases GRD);
 * ``B2`` — árbol de decisión (plano; replica el baseline del notebook);
 * ``C1`` — LightGBM plano sobre las clases GRD.
+
+Los candidatos neuronales (``M2`` — MLP jerárquico y ``M3`` — LSTM del curso
+corregido) viven en :mod:`grd.nn` y exponen la misma interfaz jerárquica que
+:class:`HierarchicalModel`.
 """
 
 from __future__ import annotations
@@ -477,6 +481,9 @@ def load_bundle(path: Any) -> dict[str, Any]:
     if not isinstance(payload, dict) or "model" not in payload or "spec" not in payload:
         raise ValueError(f"{path} no contiene un bundle de modelo válido")
     model = payload["model"]
-    if not isinstance(model, HierarchicalModel):
+    # Import local: torch solo hace falta si el bundle contiene un modelo neuronal.
+    from .nn import NeuralHierarchicalModel
+
+    if not isinstance(model, (HierarchicalModel, NeuralHierarchicalModel)):
         raise ValueError(f"{path} no contiene un HierarchicalModel sino {type(model).__name__}")
     return payload

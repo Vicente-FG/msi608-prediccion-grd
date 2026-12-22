@@ -30,6 +30,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--n-estimators", type=int, default=300, help="máximo de iteraciones de LightGBM")
     parser.add_argument("--budget-minutes", type=float, default=None, help="presupuesto de cómputo (por defecto 10 en quick, 90 en cv)")
     parser.add_argument("--c1", choices=("auto", "yes", "no"), default="auto", help="incluir C1 en --quick si cabe en el presupuesto")
+    parser.add_argument(
+        "--device",
+        choices=("auto", "cpu", "cuda"),
+        default="auto",
+        help="dispositivo de los candidatos neuronales M2 y M3 (auto = CUDA si está disponible)",
+    )
     return parser
 
 
@@ -38,12 +44,24 @@ def main(argv: list[str] | None = None) -> int:
     if args.quick:
         budget = args.budget_minutes if args.budget_minutes is not None else 10.0
         logger = train.setup_logging("grd.train.quick", "02_train_quick")
-        train.run_quick(n_estimators=args.n_estimators, budget_minutes=budget, with_c1=args.c1, logger=logger)
+        train.run_quick(
+            n_estimators=args.n_estimators,
+            budget_minutes=budget,
+            with_c1=args.c1,
+            device=args.device,
+            logger=logger,
+        )
         return 0
 
     budget = args.budget_minutes if args.budget_minutes is not None else 90.0
     logger = train.setup_logging("grd.train.cv", "02_train_cv")
-    train.run_cv(n_estimators=args.n_estimators, budget_minutes=budget, refit_full=args.refit_full, logger=logger)
+    train.run_cv(
+        n_estimators=args.n_estimators,
+        budget_minutes=budget,
+        refit_full=args.refit_full,
+        device=args.device,
+        logger=logger,
+    )
     return 0
 
 

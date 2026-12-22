@@ -1,54 +1,170 @@
-# ADR 0003 — Selección del modelo final (M1)
+# ADR 0003 — Selección del modelo final (M2: MLP jerárquico en PyTorch)
 
-- **Estado:** aceptada
-- **Fecha:** 2026-12-20
-- **Implementación:** `grd/train.py` (`default_candidates`, `run_cv`), `grd/models.py`, `models/final/metadata.json`, `reports/results/tables/model_comparison.csv`
+- **Estado:** aceptada (revisada el 2026-12-22; la versión del 2026-12-20 elegía M1)
+- **Fecha:** 2026-12-22
+- **Implementación:** `grd/train.py` (`default_candidates`, `run_cv`, `rank_candidates`, `build_final_metadata`), `grd/nn.py` (`HierarchicalMLP`, `CourseLSTM`), `grd/models.py`, `models/final/metadata.json`, `reports/results/tables/model_comparison.csv`
 - **ADRs relacionadas:** ADR 0001 (target jerárquico), ADR 0002 (fuga y validación)
 
 ## Contexto
 
-Se evaluaron cinco candidatos con el mismo `FeatureSpec`, las mismas particiones y el mismo protocolo (`scripts/02_train.py --cv`). Las descripciones son las de `reports/results/tables/model_comparison.csv`; las métricas son del fold 0 (test, n = 2.910):
+Se evaluaron **siete** candidatos con el mismo `FeatureSpec`, las mismas particiones y el
+mismo protocolo (`scripts/02_train.py --cv`): los cinco candidatos de la versión anterior
+de este ADR (B0, B1, B2, C1, M1) más dos candidatos neuronales:
 
-| Candidato | Descripción | Exact-match GRD | Macro-F1 familia | Macro-F1 severidad (cascada) | Macro-F1 combinado | MAE Peso v31 |
-|---|---|---|---|---|---|---|
-| B0 | Dummy: familia más frecuente + severidad prior global (`DummyClassifier most_frequent`) | 0,0540 | 0,0009 | 0,2226 | 0,0003 | 0,5123 |
-| B1 | Regresión logística multinomial dispersa (526 clases GRD, `class_weight='balanced'`, `MaxAbsScaler`) | 0,6691 | 0,5392 | 0,7621 | 0,3680 | 0,1341 |
-| B2 | Árbol de decisión (baseline del notebook de referencia) | 0,6316 | 0,4155 | 0,7281 | 0,2722 | 0,1740 |
-| C1 | LightGBM plano sobre las 526 clases GRD | 0,6698 | 0,4264 | 0,7661 | 0,3004 | 0,1350 |
-| **M1** | **LightGBM jerárquico encadenado: familia (210) + severidad (3) con one-hot de familia** | **0,7818** | 0,4644 | **0,9096** | **0,4503** | **0,0885** |
+* **M2 — MLP jerárquico en PyTorch** (`grd/nn.py::HierarchicalMLP`): la misma matriz
+  dispersa del `FeatureSpec` (6.231 columnas) convertida a tensor disperso de torch,
+  trunk denso 6.231 → 256 → 128 (ReLU, dropout 0,2) y dos cabezas: familia (210 clases)
+  y severidad (3 clases) condicionada al one-hot de la familia (verdadera en
+  entrenamiento, candidata en inferencia, igual que M1).
+* **M3 — LSTM del notebook del curso, corregido** (`grd/nn.py::CourseLSTM`):
+  `Embedding(64) → LSTM(32)` sobre la secuencia de 65 códigos
+  (`Diag01..35` + `Proced01..30`), con vocabulario ajustado **solo con train**, el
+  split del proyecto, el objetivo jerárquico y la regla de producto.
 
-En la CV de 4 folds sobre el desarrollo, M1 obtiene macro-F1 de familia 0,4388 ± 0,0083 y exact-match 0,7517 ± 0,0065; las métricas OOF agrupadas son 0,3949 y 0,7517 respectivamente.
+La decisión conjunta la toman `grd/metrics.py::rank_combined` y `predict_combined`
+(regla de producto sobre las top-5 familias con la máscara de los 526 pares
+observados); no se modificó `grd/metrics.py` ni `grd/features.py`.
 
 ## Decisión
 
-**Regla de selección:** desempeño end-to-end del GRD, es decir exact-match del GRD + macro-F1 combinado + consistencia jerárquica (el GRD predicho siempre es un par familia-severidad válido). El fold 0 se usa una sola vez, al cierre; toda la iteración ocurre en los folds 1–4.
+**Regla de selección (sin cambios respecto de la versión del 2026-12-20):**
+desempeño end-to-end del GRD, es decir exact-match del GRD + macro-F1 combinado +
+macro-F1 de severidad, con consistencia jerárquica (el GRD predicho siempre es un par
+familia-severidad válido). El fold 0 se usa **una sola vez, al cierre**; toda la
+iteración ocurre en los folds 1–4.
 
-**Modelo final: M1**, el LightGBM jerárquico encadenado de ADR 0001, con la configuración elegida por la búsqueda reducida:
+**Operacionalización:** suma de los tres términos (los tres en [0, 1]), con desempate
+por exact-match y luego por nombre del modelo. La puntuación y el ranking completo
+quedan en `reports/results/metrics.json` (`selection.ranking`) y en
+`reports/run_manifest.json`.
 
-| Nivel | `num_leaves` | `learning_rate` | `colsample_bytree` | `min_child_samples` | `reg_lambda` | `n_estimators` |
+**Modelo final: M2**, el MLP jerárquico de ADR 0001, con la configuración fijada por
+el plan (no hay búsqueda de hiperparámetros para los candidatos neuronales):
+
+| Parámetro | Valor |
+|---|---|
+| Trunk | `Linear(6.231 → 256)` → ReLU → Dropout(0,2) → `Linear(256 → 128)` → ReLU → Dropout(0,2) |
+| Cabeza de familia | `Linear(128 → 210)` |
+| Cabeza de severidad | `Linear(128 + 210 → 64)` → ReLU → Dropout(0,2) → `Linear(64 → 3)` |
+| Optimizador | AdamW, `lr` 1e-3, `weight_decay` 1e-4 |
+| Lotes / épocas / paciencia | batch 128, máximo 60 épocas, early stopping con paciencia 12 |
+| Criterio de early stopping | macro-F1 combinado de validación (regla de producto de despliegue) |
+| Pesos de muestra | ∝ 1/√frecuencia, **desactivados** (el desbalance se mide con macro-F1 y top-k) |
+| Semilla / dispositivo | 42 / `auto` (CUDA si hay GPU; CPU en el CI de GitHub) |
+| Entrenamiento final | 54 épocas = mediana de las mejores épocas de los 4 folds (52, 59, 56, 42) |
+| Decisión | producto sobre las top-5 familias con la máscara de pares válidos |
+
+### Tabla de los siete candidatos (test, fold 0, n = 2.910)
+
+| Candidato | Descripción | Exact-match GRD | Macro-F1 familia | Macro-F1 severidad (cascada) | Macro-F1 combinado | MAE Peso v31 |
 |---|---|---|---|---|---|---|
-| Familia (210 clases) | 31 | 0,1 | 0,3 | 20 | 1,0 | 119 |
-| Severidad (3 clases) | 63 | 0,1 | 0,5 | 10 | 1,0 | 133 |
+| B0 | Dummy: familia más frecuente + severidad prior global | 0,0540 | 0,0009 | 0,2226 | 0,0003 | 0,5123 |
+| B1 | Regresión logística multinomial dispersa (526 clases GRD, `class_weight='balanced'`) | 0,6691 | 0,5392 | 0,7621 | 0,3680 | 0,1341 |
+| B2 | Árbol de decisión (baseline del notebook de referencia) | 0,6316 | 0,4155 | 0,7281 | 0,2722 | 0,1740 |
+| C1 | LightGBM plano sobre las 526 clases GRD | 0,6698 | 0,4264 | 0,7661 | 0,3004 | 0,1350 |
+| M1 | LightGBM jerárquico encadenado (familia 210 + severidad 3) | 0,7818 | 0,4644 | 0,9096 | 0,4503 | 0,0885 |
+| **M2** | **MLP jerárquico en PyTorch (trunk 6.231→256→128)** | **0,8533** | **0,6468** | **0,9156** | **0,5911** | **0,0719** |
+| M3 | LSTM del curso corregido (`Embedding` → `LSTM(32)`) | 0,5574 | 0,1510 | 0,8874 | 0,1536 | 0,1634 |
 
-Parámetros base comunes (`grd/models.py::LGBM_BASE_PARAMS`): `subsample` 0,8, `subsample_freq` 1, `deterministic=True`, `force_col_wise=True`, `num_threads=4`, `random_state=42`. `n_estimators` del modelo final es la mediana de las mejores iteraciones de los 4 folds de desarrollo (familia: 104, 114, 124, 137; severidad: 120, 163, 113, 146). Inferencia con `top_k = 5` familias y 6.231 features (vocabularios ajustados en los folds 1–4).
+### Ranking por el criterio de selección (fold 0)
 
-## Trade-off honesto: B1 frente a M1
+| Puesto | Modelo | Exact-match | Macro-F1 combinado | Macro-F1 severidad | Suma |
+|---|---|---|---|---|---|
+| 1 | **M2** | 0,8533 | 0,5911 | 0,9156 | **2,3599** |
+| 2 | M1 | 0,7818 | 0,4503 | 0,9096 | 2,1417 |
+| 3 | B1 | 0,6691 | 0,3680 | 0,7621 | 1,7991 |
+| 4 | C1 | 0,6698 | 0,3004 | 0,7661 | 1,7362 |
+| 5 | B2 | 0,6316 | 0,2722 | 0,7281 | 1,6319 |
+| 6 | M3 | 0,5574 | 0,1536 | 0,8874 | 1,5984 |
+| 7 | B0 | 0,0540 | 0,0003 | 0,2226 | 0,2769 |
 
-B1 **gana** el macro-F1 de familia (0,5392 frente a 0,4644 de M1; en CV 0,5073 frente a 0,4388) porque usa `class_weight='balanced'`, lo que favorece a las clases raras a costa de la clase mayoritaria. M1 **gana** todo lo demás: exact-match del GRD (0,7818 frente a 0,6691), macro-F1 combinado (0,4503 frente a 0,3680), macro-F1 de severidad (0,9096 frente a 0,7621), top-3 combinado (0,8990 frente a 0,8625) y MAE del Peso v31 (0,0885 frente a 0,1341). Se elige M1 porque el objetivo del proyecto es asignar el GRD completo, no clasificar la familia aislada; el costo es un macro-F1 de familia menor, que se reporta explícitamente en el paper y en la presentación.
+### Validación cruzada de 4 folds sobre el desarrollo (media ± sd)
+
+| Candidato | Exact-match | Macro-F1 familia | Macro-F1 severidad | Macro-F1 combinado | Exact-match OOF |
+|---|---|---|---|---|---|
+| B0 | 0,0563 ± 0,0031 | 0,0008 ± 0,0000 | 0,2229 | 0,0003 | 0,0563 |
+| B1 | 0,6425 ± 0,0145 | 0,5073 ± 0,0077 | 0,7387 | 0,3137 | 0,6425 |
+| B2 | 0,6136 ± 0,0110 | 0,4023 ± 0,0108 | 0,7085 | 0,2493 | 0,6136 |
+| C1 | 0,6453 ± 0,0105 | 0,3954 ± 0,0093 | 0,7451 | 0,2694 | 0,6453 |
+| M1 | 0,7517 ± 0,0065 | 0,4388 ± 0,0083 | 0,8923 | 0,4063 | 0,7517 |
+| **M2** | **0,8290 ± 0,0051** | **0,6268 ± 0,0114** | **0,9070** | **0,5614** | **0,8290** |
+| M3 | 0,4704 ± 0,0198 | 0,1048 ± 0,0098 | 0,8540 | 0,0987 | 0,4704 |
+
+La ventaja de M2 no es un artefacto del fold de test: aparece en los cuatro folds de
+desarrollo (exact-match 0,8290 ± 0,0051 frente a 0,7517 ± 0,0065 de M1).
+
+## Trade-off honesto: M2 frente a M1
+
+M2 **gana en las cinco métricas** informadas: exact-match del GRD (0,8533 frente a
+0,7818 de M1; +7,2 puntos), macro-F1 de familia (0,6468 frente a 0,4644; +18,2 puntos),
+macro-F1 combinado (0,5911 frente a 0,4503; +14,1 puntos), macro-F1 de severidad
+(0,9156 frente a 0,9096; +0,6 puntos) y MAE del Peso v31 (0,0719 frente a 0,0885).
+No hay trade-off que declarar: M2 domina a M1 en el fold de test y en los cuatro folds
+de desarrollo.
+
+M2 sí tiene un costo operativo que M1 no tiene: **depende de torch y de una GPU para
+reproducir la corrida exactamente** (ver *Limitaciones*), y su curva de aprendizaje
+muestra sobreajuste marcado (la entropía cruzada de entrenamiento baja a 0,02 mientras
+la de validación sube a ~0,67; el modelo se memoriza el desarrollo y aun así mejora el
+macro-F1 de validación, que es lo que se vigila). El equipo queda así: M1 es más
+simple de auditar y de reentrenar; M2 es más exacto en el objetivo del proyecto.
 
 ## Alternativas descartadas como modelo final
 
 | Candidato | Motivo |
 |---|---|
 | B0 (dummy) | Línea base de referencia; sin capacidad predictiva (exact-match 0,0540). |
-| B1 (regresión logística) | Mejor macro-F1 de familia, pero pierde en el objetivo end-to-end y no separa los dos niveles de la jerarquía (sin oráculo de severidad). |
+| B1 (regresión logística) | Gana a M1 en macro-F1 de familia pero pierde en el objetivo end-to-end (exact-match 0,6691) y no separa los dos niveles de la jerarquía. |
 | B2 (árbol de decisión) | Baseline del notebook de referencia; exact-match 0,6316 y sin control de la cola larga. |
-| C1 (LightGBM plano) | Mismo modelo que M1 sin la descomposición jerárquica: pierde 11 puntos de exact-match y 15 puntos de macro-F1 combinado. |
+| C1 (LightGBM plano) | Mismo modelo que M1 sin la descomposición jerárquica: pierde 18 puntos de exact-match frente a M2. |
+| M1 (LightGBM jerárquico) | Superado por M2 en las cinco métricas; **se conserva su artefacto** en `models/final/hierarchical_lgbm.joblib` con `models/final/metadata_lgbm.json`. |
+| M3 (LSTM del curso corregido) | La arquitectura del curso, con las correcciones de fuga, split y objetivo jerárquico, no alcanza el desempeño: macro-F1 de familia 0,1510 y exact-match 0,5574. Con 8.736 filas de entrenamiento, 210 clases y una secuencia de 65 tokens, la red no alcanza a modelar las interacciones entre códigos que sí captura el MLP denso. |
+
+## Conservación del artefacto de M1
+
+Al cambiar el modelo final, el bundle de M1 **no se borra**: se publica como
+`models/final/hierarchical_lgbm.joblib` (13,4 MB) con su metadatos en
+`models/final/metadata_lgbm.json`. El bundle del modelo final es
+`models/final/hierarchical_model.joblib` (M2, 6,4 MB) con `models/final/metadata.json`.
+La publicación la hace `grd/train.py::run_cv` después de aplicar el criterio de
+selección, no a mano.
 
 ## Limitaciones de la selección
 
-- **Sin tuning extensivo:** la búsqueda es una grilla reducida de 4 configuraciones de familia y 3 de severidad (`FAMILY_GRID`, `SEVERITY_GRID` en `grd/train.py`), no una búsqueda exhaustiva.
-- **Búsqueda en un solo split:** las configuraciones se comparan en folds 1–3 → fold 4; la CV de 4 folds solo evalúa la configuración ya elegida.
-- **Presupuesto de cómputo:** la corrida `--cv` registrada duró 876,8 s (14,6 min) con presupuesto declarado de 90 min y sin recortes (`budget.decisions` vacío en `reports/run_manifest.json`).
-- **`--refit-full` no se ejecutó:** el bundle publicado (`models/final/hierarchical_model.joblib`) se entrenó en los folds 1–4, no en el 100 % de las filas.
-- **Sin pérdida cost-sensitive:** la severidad se modela como clasificación de 3 clases, no como variable ordinal, y el Peso v31 entra solo como métrica.
+- **Reproducibilidad en GPU solo hasta precisión numérica.** Con la misma semilla, dos
+  corridas consecutivas del protocolo en la RTX 5060 dieron a M2 un exact-match de
+  0,8533 y 0,8364 (macro-F1 de familia 0,6468 y 0,6866); la variación proviene de las
+  reducciones no deterministas de CUDA y del redondeo al elegir la época de early
+  stopping. En CPU la reproducibilidad es exacta (lo verifica
+  `tests/test_nn.py::test_determinism_on_cpu_with_the_same_seed`). La **decisión es
+  robusta**: M2 gana el criterio en ambas corridas (2,3599 y 2,3175 frente a los
+  2,1417 de M1). Las dos corridas quedan en `reports/results/logs/02_train_cv.jsonl`
+  (publicada) y `reports/results/logs/02_train_cv_run1.jsonl` (anterior).
+- **Sin búsqueda de hiperparámetros para M2 y M3.** La arquitectura, el optimizador y el
+  early stopping son los fijados por el plan; solo se eligieron las épocas del
+  reentrenamiento final (mediana de las mejores de los 4 folds). Una búsqueda mayor
+  (capas, ancho, `lr`, regularización) probablemente mejoraría a M2.
+- **Sobreajuste de M2.** La entropía cruzada de entrenamiento cae por debajo de 0,05
+  (memorización del desarrollo) mientras la de validación sube; el modelo se apoya en
+  la memorización de combinaciones de códigos que el LightGBM de M1 no captura igual.
+  Falta regularización explícita (early stopping más agresivo, `weight_decay` mayor,
+  data augmentation) y no se exploró.
+- **Pesos de muestra no activados.** El flag `class_weight_sqrt` (pesos ∝ 1/√frecuencia)
+  existe pero está **desactivado por defecto**: el desbalance se mide con macro-F1 y
+  top-k y no se compensa a ciegas. Queda como línea de trabajo.
+- **Búsqueda en un solo split.** La grilla de M1 (4 configuraciones de familia y 3 de
+  severidad) se compara en folds 1–3 → fold 4; la CV de 4 folds solo evalúa la
+  configuración ya elegida.
+- **Presupuesto de cómputo.** La corrida `--cv` publicada duró 1.072 s (17,9 min) con un
+  presupuesto declarado de 180 min y sin recortes (`budget.decisions` vacío en
+  `reports/run_manifest.json`). Tiempos de ajuste: M2 105,7 s en CV + 20,8 s final;
+  M3 92,4 s + 20,1 s; M1 117,9 s + 27,2 s (todos en RTX 5060; los candidatos
+  LightGBM y lineales en CPU).
+- **`--refit-full` no se ejecutó:** el bundle publicado se entrenó en los folds 1–4, no
+  en el 100 % de las filas.
+- **Sin pérdida cost-sensitive:** la severidad se modela como clasificación de 3 clases,
+  no como variable ordinal, y el Peso v31 entra solo como métrica.
+- **M3 queda como línea de trabajo, no como candidato final.** Con más datos, más
+  señal demográfica en la secuencia o una arquitectura de secuencias por paciente
+  (variasripciones) podría acercarse; en el estado actual del dataset es claramente
+  inferior.

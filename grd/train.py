@@ -40,7 +40,7 @@ import sklearn
 from sklearn.metrics import f1_score
 from sklearn.model_selection import StratifiedGroupKFold
 
-from . import config, data, evaluate, features, metrics, models
+from . import config, data, evaluate, features, metrics, models, nn
 
 SEED = config.SEED
 N_SPLITS = 5
@@ -59,6 +59,21 @@ MANIFEST_PATH = config.REPORTS_DIR / "run_manifest.json"
 FINAL_MODEL_DIR = config.MODEL_DIR / "final"
 BUNDLE_PATH = FINAL_MODEL_DIR / "hierarchical_model.joblib"
 METADATA_PATH = FINAL_MODEL_DIR / "metadata.json"
+#: Artefacto conservado de M1 cuando el modelo final es uno neuronal.
+LGBM_BUNDLE_PATH = FINAL_MODEL_DIR / "hierarchical_lgbm.joblib"
+LGBM_METADATA_PATH = FINAL_MODEL_DIR / "metadata_lgbm.json"
+
+#: Candidatos neuronales (dos cabezas: familia + severidad).
+NN_KINDS: tuple[str, ...] = ("nn_mlp", "nn_lstm")
+
+#: Candidatos con objetivo jerárquico (familia + severidad).
+HIERARCHICAL_KINDS: tuple[str, ...] = ("hierarchical", *NN_KINDS)
+
+#: Regla de selección del modelo final (ADR 0003).
+SELECTION_RULE = (
+    "exact-match del GRD + macro-F1 combinado + macro-F1 de severidad (cascada): "
+    "suma de los tres (todos en [0,1]); desempate por exact-match y luego por nombre"
+)
 
 GIT_EXE = r"C:\Program Files\Git\cmd\git.exe"
 
@@ -75,6 +90,38 @@ SEVERITY_GRID: tuple[dict[str, Any], ...] = (
     {"num_leaves": 15, "learning_rate": 0.15, "colsample_bytree": 0.3, "min_child_samples": 30, "reg_lambda": 5.0},
 )
 B1_MAX_ITER = 200
+
+#: Hiperparámetros comunes de los candidatos neuronales (M2 y M3).
+#: ``class_weight_sqrt`` está **desactivado por defecto**: el desbalance se mide
+#: con macro-F1 y top-k, no se compensa a ciegas.
+NN_TRAIN_PARAMS: dict[str, Any] = {
+    "lr": 1e-3,
+    "weight_decay": 1e-4,
+    "batch_size": 128,
+    "max_epochs": 60,
+    "patience": 12,
+    "seed": SEED,
+    "device": "auto",
+    "class_weight_sqrt": False,
+    "monitor": "combined_macro_f1",
+}
+
+#: M2: trunk denso 6.231 → 256 → 128 (ReLU, dropout 0,2).
+MLP_PARAMS: dict[str, Any] = {
+    **NN_TRAIN_PARAMS,
+    "hidden_sizes": [256, 128],
+    "severity_hidden": 64,
+    "dropout": 0.2,
+}
+
+#: M3: Embedding(64) → LSTM(32) sobre los 65 códigos tokenizados.
+LSTM_PARAMS: dict[str, Any] = {
+    **NN_TRAIN_PARAMS,
+    "embedding_dim": 64,
+    "lstm_hidden": 32,
+    "severity_hidden": 64,
+    "dropout": 0.2,
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -359,8 +406,14 @@ class Candidate:
         }
 
 
-def default_candidates(n_estimators: int = 300, early_stopping_rounds: int = 30) -> dict[str, Candidate]:
-    """B0, B1, B2, C1 y M1 con la configuración por defecto del plan."""
+def default_candidates(
+    n_estimators: int = 300,
+    early_stopping_rounds: int = 30,
+    device: str = "auto",
+) -> dict[str, Candidate]:
+    """B0, B1, B2, C1, M1, M2 y M3 con la configuración por defecto del plan."""
+    mlp_params = {**MLP_PARAMS, "device": device}
+    lstm_params = {**LSTM_PARAMS, "device": device}
     return {
         "B0": Candidate(
             "B0",
@@ -398,11 +451,50 @@ def default_candidates(n_estimators: int = 300, early_stopping_rounds: int = 30)
             severity_params={"n_estimators": n_estimators},
             early_stopping_rounds=early_stopping_rounds,
         ),
+        "M2": Candidate(
+            "M2",
+            "nn_mlp",
+            "nn_mlp",
+            "MLP jerárquico en PyTorch: trunk denso (6.231→256→128, ReLU, dropout 0,2) + cabeza de familia (210) y de severidad (3) condicionada al one-hot de la familia",
+            params=mlp_params,
+        ),
+        "M3": Candidate(
+            "M3",
+            "nn_lstm",
+            "nn_lstm",
+            "LSTM del curso corregido: Embedding(64)→LSTM(32) sobre los 65 códigos tokenizados (vocabulario solo-train) + cabeza de familia (210) y de severidad (3) condicionada",
+            params=lstm_params,
+        ),
     }
 
 
-def build_model(candidate: Candidate, ds: Dataset) -> Any:
+def build_model(
+    candidate: Candidate,
+    ds: Dataset,
+    spec: features.FeatureSpec | None = None,
+    input_spec: Any | None = None,
+) -> Any:
     """Instancia el modelo de un candidato (sin entrenar)."""
+    if candidate.kind == "nn_mlp":
+        if spec is None:
+            raise ValueError("M2 necesita el FeatureSpec ajustado (número de features)")
+        return nn.make_hierarchical_mlp(
+            ds.families,
+            ds.valid_pairs,
+            n_features=spec.n_features_out_,
+            numeric_divisors_map=nn.numeric_divisors(spec.feature_names),
+            **dict(candidate.params),
+        )
+    if candidate.kind == "nn_lstm":
+        if input_spec is None:
+            raise ValueError("M3 necesita el tokenizador ajustado (vocabulario)")
+        return nn.make_course_lstm(
+            ds.families,
+            ds.valid_pairs,
+            vocab_size=input_spec.vocab_size_,
+            seq_len=input_spec.seq_len_,
+            **dict(candidate.params),
+        )
     if candidate.kind == "hierarchical":
         if candidate.estimator == "dummy":
             return models.make_dummy(ds.families, ds.valid_pairs)
@@ -437,6 +529,13 @@ class TrainOutcome:
     n_train: int
     n_valid: int
     unseen_valid_rows: dict[str, int] = field(default_factory=dict)
+    #: Especificación de entrada del modelo (``FeatureSpec`` para todos los
+    #: candidatos salvo M3, que usa el tokenizador de códigos).
+    input_spec: Any = None
+
+    def __post_init__(self) -> None:
+        if self.input_spec is None:
+            self.input_spec = self.spec
 
 
 def _first_series(evals: Mapping[str, Any] | None, split: str) -> list[float]:
@@ -449,7 +548,7 @@ def _first_series(evals: Mapping[str, Any] | None, split: str) -> list[float]:
 
 def extract_curves(model: Any) -> dict[str, Any]:
     """Curvas de pérdida (train/valid) por nivel, en el formato de las figuras."""
-    if isinstance(model, models.HierarchicalModel):
+    if isinstance(model, (models.HierarchicalModel, nn.NeuralHierarchicalModel)):
         return {
             "family": {
                 "train": _first_series(model.family_curve_, "train"),
@@ -506,14 +605,22 @@ def fit_candidate(
     valid_idx = np.asarray(valid_idx, dtype=int) if valid_idx is not None else np.empty(0, dtype=int)
     started = time.perf_counter()
     spec = features.FeatureSpec(blocks=tuple(blocks), catalogs=ds.catalogs).fit(ds.inputs.iloc[train_idx])
-    X_train = spec.transform(ds.inputs.iloc[train_idx])
     has_valid = len(valid_idx) > 0
-    X_val = spec.transform(ds.inputs.iloc[valid_idx]) if has_valid else None
+    if candidate.kind == "nn_lstm":
+        # M3 no consume la matriz dispersa: tokeniza las 65 columnas de códigos
+        # con un vocabulario ajustado solo con las filas de entrenamiento.
+        input_spec: Any = nn.CodeTokenizer().fit(ds.inputs.iloc[train_idx])
+        X_train = input_spec.transform(ds.inputs.iloc[train_idx])
+        X_val = input_spec.transform(ds.inputs.iloc[valid_idx]) if has_valid else None
+    else:
+        input_spec = spec
+        X_train = spec.transform(ds.inputs.iloc[train_idx])
+        X_val = spec.transform(ds.inputs.iloc[valid_idx]) if has_valid else None
 
-    model = build_model(candidate, ds)
+    model = build_model(candidate, ds, spec=spec, input_spec=input_spec)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        if candidate.kind == "hierarchical":
+        if candidate.kind in HIERARCHICAL_KINDS:
             model.fit(
                 X_train,
                 ds.family_idx[train_idx],
@@ -537,6 +644,8 @@ def fit_candidate(
     macro_curve: list[list[float]] = []
     if has_valid and candidate.kind == "hierarchical" and candidate.estimator == "lgbm":
         macro_curve = macro_f1_checkpoints(model, X_val, ds.family_idx[valid_idx], step=macro_f1_step)
+    elif has_valid and candidate.kind in NN_KINDS:
+        macro_curve = [list(point) for point in (getattr(model, "macro_f1_curve_", []) or [])]
     return TrainOutcome(
         name=candidate.name,
         model=model,
@@ -549,6 +658,7 @@ def fit_candidate(
         n_train=int(len(train_idx)),
         n_valid=int(len(valid_idx)),
         unseen_valid_rows=dict(getattr(model, "unseen_valid_rows_", {}) or {}),
+        input_spec=input_spec,
     )
 
 
@@ -559,7 +669,7 @@ def evaluate_model(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Métricas completas de un modelo entrenado sobre las filas ``idx``."""
     idx = np.asarray(idx, dtype=int)
-    X = outcome.spec.transform(ds.inputs.iloc[idx])
+    X = outcome.input_spec.transform(ds.inputs.iloc[idx])
     started = time.perf_counter()
     pred = outcome.model.predict_all(X, family_true_idx=ds.family_idx[idx])
     seconds = time.perf_counter() - started
@@ -692,9 +802,15 @@ def run_quick(
     n_estimators: int = 300,
     budget_minutes: float = 10.0,
     with_c1: str = "auto",
+    device: str = "auto",
     logger: logging.Logger | None = None,
 ) -> dict[str, Any]:
-    """Entrena B0, B1, B2 y M1 (y C1 si cabe) y escribe los artefactos ``quick``."""
+    """Entrena B0, B1, B2 y M1 (y C1 si cabe) y escribe los artefactos ``quick``.
+
+    Los candidatos neuronales (M2, M3) **no** se entrenan en el modo ``--quick``:
+    ese modo evalúa también el fold 0 de test, que el protocolo reserva para la
+    evaluación de cierre de la corrida ``--cv`` (ADR 0002).
+    """
     logger = logger or setup_logging("grd.train.quick", "02_train_quick")
     started = time.perf_counter()
     ds = load_dataset()
@@ -707,7 +823,7 @@ def run_quick(
         extra={"fields": _splits_summary(ds, train_idx, valid_idx, test_idx)},
     )
 
-    candidates = default_candidates(n_estimators)
+    candidates = default_candidates(n_estimators, device=device)
     doc: dict[str, Any] = {
         "mode": "quick",
         "generated_at": now_iso(),
@@ -1002,11 +1118,130 @@ def _oof_score(ds: Dataset, dev_idx: np.ndarray, pooled: Mapping[str, Any]) -> d
     )
 
 
+def rank_candidates(candidates: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Ranking de candidatos por el criterio del ADR 0003.
+
+    Cada candidato se evalúa una sola vez en el fold 0 (evaluación de cierre) y
+    se ordena por la suma de exact-match del GRD, macro-F1 combinado y
+    macro-F1 de severidad (cascada). Los tres términos están en [0, 1], de modo
+    que la suma es comparable entre candidatos; el desempate es el exact-match
+    y, a igualdad, el nombre del modelo.
+    """
+    rows: list[dict[str, Any]] = []
+    for name, entry in candidates.items():
+        test = entry.get("test")
+        if not test:
+            continue
+        exact = float(test["combined"]["exact_accuracy"])
+        combined = float(test["combined"]["macro_f1"])
+        severity = float(test["severity_cascade"]["macro_f1"])
+        rows.append(
+            {
+                "model": name,
+                "exact_accuracy": exact,
+                "combined_macro_f1": combined,
+                "severity_macro_f1": severity,
+                "selection_score": exact + combined + severity,
+            }
+        )
+    rows.sort(key=lambda row: (-row["selection_score"], -row["exact_accuracy"], row["model"]))
+    return rows
+
+
+def build_final_metadata(
+    outcome: TrainOutcome,
+    final_candidate: Candidate,
+    candidate: Candidate,
+    ds: Dataset,
+    test_block: Mapping[str, Any],
+    tracked: Mapping[str, Any],
+    chosen_family_params: Mapping[str, Any],
+    chosen_severity_params: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Metadatos del bundle publicado (misma forma para M1 y para los neuronales)."""
+    feature_names = list(outcome.input_spec.feature_names)
+    is_nn = isinstance(outcome.model, nn.NeuralHierarchicalModel)
+    features_block: dict[str, Any] = {
+        "blocks": list(outcome.spec.blocks),
+        "n_features": outcome.n_features,
+        "feature_names_sha1": hashlib.sha1("\n".join(feature_names).encode("utf-8")).hexdigest(),
+    }
+    if final_candidate.kind == "nn_lstm":
+        features_block["blocks"] = "tokens:Diag01..35+Proced01..30"
+        features_block["tokenizer"] = "grd.nn.CodeTokenizer (vocabulario ajustado solo con train)"
+    model_block: dict[str, Any] = {
+        "name": final_candidate.name,
+        "description": candidate.description,
+        "kind": final_candidate.kind,
+        "top_k": outcome.model.top_k,
+        "n_families": len(outcome.model.families),
+        "severities": list(outcome.model.severities),
+        "n_valid_pairs": len(outcome.model.valid_pairs),
+    }
+    if is_nn:
+        model_block["params"] = dict(final_candidate.params)
+        model_block["architecture"] = outcome.model.describe()
+    else:
+        model_block["family_params"] = dict(chosen_family_params)
+        model_block["severity_params"] = dict(chosen_severity_params)
+        model_block["family_n_estimators"] = final_candidate.family_params.get("n_estimators")
+        model_block["severity_n_estimators"] = final_candidate.severity_params.get("n_estimators")
+    return {
+        "project": "MSI608 Proyecto 1 — Predicción del GRD",
+        "created_at": now_iso(),
+        "environment": environment_info(),
+        "splits": {
+            "method": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42) sobre family",
+            "train_folds": list(DEV_FOLDS),
+            "test_fold": TEST_FOLD,
+            "n_train": int(len(ds.fold_idx(*DEV_FOLDS))),
+            "n_test": int(len(ds.fold_idx(TEST_FOLD))),
+            "splits_file": str(SPLITS_PATH.relative_to(config.REPO_ROOT)),
+        },
+        "features": features_block,
+        "model": model_block,
+        "best_iterations": {
+            "family": outcome.best_iterations["family"],
+            "severity": outcome.best_iterations["severity"],
+            "cv_family_folds": tracked.get("family"),
+            "cv_severity_folds": tracked.get("severity"),
+        },
+        "test_metrics": dict(test_block),
+        "reproduce": [
+            "python scripts/02_train.py --cv",
+            "python scripts/03_evaluate.py",
+            "python scripts/04_figures.py",
+        ],
+    }
+
+
+def _write_nn_learning_figures(nn_curves_by_fold: Mapping[str, Any], logger: logging.Logger) -> list[str]:
+    """Figuras de curvas de entrenamiento de los candidatos neuronales (M2 y M3)."""
+    written: list[str] = []
+    titles = {
+        "M2": "Curvas de entrenamiento — M2 (MLP jerárquico, CV de 4 folds; eje x = época)",
+        "M3": "Curvas de entrenamiento — M3 (LSTM del curso corregido, CV de 4 folds; eje x = época)",
+    }
+    for name, runs in nn_curves_by_fold.items():
+        if not runs:
+            continue
+        path = FIGURES_DIR / f"learning_curves_{name.lower()}.png"
+        evaluate.plot_learning_curves(
+            {f"fold {fold}": run for fold, run in runs.items()},
+            path,
+            titles.get(name, f"Curvas de entrenamiento — {name}"),
+        )
+        written.append(str(path))
+        logger.info("curvas neuronales", extra={"fields": {"candidate": name, "path": str(path)}})
+    return written
+
+
 def run_cv(
     n_estimators: int = 300,
     budget_minutes: float = 90.0,
     early_stopping_rounds: int = 30,
     refit_full: bool = False,
+    device: str = "auto",
     logger: logging.Logger | None = None,
 ) -> dict[str, Any]:
     """Búsqueda reducida + CV de 4 folds + reentrenamiento final y evaluación en test."""
@@ -1027,7 +1262,7 @@ def run_cv(
 
     n_est = plan["n_estimators"]
     lr_override = {"learning_rate": plan["learning_rate"]} if plan["learning_rate"] else {}
-    candidates = default_candidates(n_est, early_stopping_rounds)
+    candidates = default_candidates(n_est, early_stopping_rounds, device=device)
 
     # --- búsqueda reducida (solo desarrollo: folds 1-3 → fold 4) ---------------- #
     family_rows: list[dict[str, Any]] = []
@@ -1092,8 +1327,10 @@ def run_cv(
         "notes": list(plan["decisions"]),
     }
     curves_by_fold: dict[str, Any] = {}
-    # M1 primero: es el modelo final y no debe perderse si el presupuesto se agota.
-    cv_order = ["M1"]
+    nn_curves_by_fold: dict[str, Any] = {}
+    # M1 primero: es el modelo de referencia y no debe perderse si el presupuesto
+    # se agota; después, los candidatos neuronales (M2 y M3).
+    cv_order = ["M1", "M2", "M3"]
     if plan["include_b1_cv"]:
         cv_order.append("B1")
     if plan["include_c1_cv"]:
@@ -1133,9 +1370,25 @@ def run_cv(
                 run["macro_f1_family_valid"] = outcome.macro_f1_curve
                 run["best_iterations"] = outcome.best_iterations
                 curves_by_fold[str(valid_fold)] = run
+            elif candidate.kind in NN_KINDS:
+                run = dict(outcome.curves)
+                run["macro_f1_family_valid"] = outcome.macro_f1_curve
+                run["best_iterations"] = outcome.best_iterations
+                run["device"] = str(getattr(outcome.model, "device_", "cpu"))
+                nn_curves_by_fold.setdefault(name, {})[str(valid_fold)] = run
             logger.info(
                 f"{name} fold {valid_fold}",
-                extra={"fields": {"candidate": name, "fold": valid_fold, "seconds": round(outcome.seconds, 1), "exact_accuracy": round(block["combined"]["exact_accuracy"], 4), "family_macro_f1": round(block["family"]["macro_f1"], 4)}},
+                extra={
+                    "fields": {
+                        "candidate": name,
+                        "fold": valid_fold,
+                        "seconds": round(outcome.seconds, 1),
+                        "exact_accuracy": round(block["combined"]["exact_accuracy"], 4),
+                        "family_macro_f1": round(block["family"]["macro_f1"], 4),
+                        "device": str(getattr(outcome.model, "device_", "")) or None,
+                        "best_epochs": outcome.best_iterations.get("family"),
+                    }
+                },
             )
         best_iterations[name] = iterations
         if not folds_metrics:
@@ -1186,6 +1439,18 @@ def run_cv(
                 params={**candidate.params, "n_estimators": int(np.median(flat_iter))},
                 early_stopping_rounds=None,
             )
+        elif candidate.kind in NN_KINDS and family_iter:
+            # Análogo neuronal de la mediana de mejores iteraciones de M1: el
+            # reentrenamiento final usa la mediana de las épocas seleccionadas
+            # por early stopping en los folds de desarrollo (sin early stopping).
+            final = Candidate(
+                name,
+                candidate.kind,
+                candidate.estimator,
+                candidate.description,
+                params={**candidate.params, "max_epochs": int(np.median(family_iter))},
+                early_stopping_rounds=None,
+            )
         else:
             final = Candidate(
                 name,
@@ -1208,8 +1473,8 @@ def run_cv(
                 "note": "sin CV de 4 folds por presupuesto; solo reentrenamiento final",
             }
 
-    final_outcome: TrainOutcome | None = None
-    final_test_block: dict[str, Any] | None = None
+    final_outcomes: dict[str, TrainOutcome] = {}
+    final_preds: dict[str, dict[str, Any]] = {}
     for name, candidate in final_candidates.items():
         if name != "M1" and (time.perf_counter() - started) > budget_seconds:
             doc["notes"].append(f"{name}: sin reentrenamiento final por presupuesto.")
@@ -1222,67 +1487,68 @@ def run_cv(
         doc["candidates"][name]["test"] = test_block
         logger.info(
             f"{name} test (fold 0)",
-            extra={"fields": {"candidate": name, "seconds": round(outcome.seconds, 1), "family_macro_f1": round(test_block["family"]["macro_f1"], 4), "exact_accuracy": round(test_block["combined"]["exact_accuracy"], 4), "weight_mae": round(test_block["weight_mae"], 4)}},
+            extra={"fields": {"candidate": name, "seconds": round(outcome.seconds, 1), "family_macro_f1": round(test_block["family"]["macro_f1"], 4), "severity_cascade_macro_f1": round(test_block["severity_cascade"]["macro_f1"], 4), "exact_accuracy": round(test_block["combined"]["exact_accuracy"], 4), "combined_macro_f1": round(test_block["combined"]["macro_f1"], 4), "weight_mae": round(test_block["weight_mae"], 4), "device": str(getattr(outcome.model, "device_", "")) or None}},
         )
-        if name == "M1":
-            final_outcome = outcome
-            final_test_block = test_block
-            doc["example_prediction"] = example_prediction(ds, outcome, test_pred, test_idx, position=0)
+        final_outcomes[name] = outcome
+        final_preds[name] = test_pred
 
+    # --- selección del modelo final (criterio del ADR 0003) -------------------- #
+    ranking = rank_candidates(doc["candidates"])
+    doc["selection"] = {"rule": SELECTION_RULE, "ranking": ranking}
+    winner = ranking[0]["model"] if ranking else "M1"
+    logger.info(
+        "selección del modelo final",
+        extra={"fields": {"winner": winner, "ranking": [{k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()} for row in ranking]}},
+    )
+
+    final_outcome: TrainOutcome | None = final_outcomes.get(winner)
+    final_test_block: dict[str, Any] | None = doc["candidates"].get(winner, {}).get("test")
     if final_outcome is not None and final_test_block is not None:
-        metadata = {
-            "project": "MSI608 Proyecto 1 — Predicción del GRD",
-            "created_at": now_iso(),
-            "environment": environment_info(),
-            "splits": {
-                "method": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42) sobre family",
-                "train_folds": list(DEV_FOLDS),
-                "test_fold": TEST_FOLD,
-                "n_train": int(len(dev_idx)),
-                "n_test": int(len(test_idx)),
-                "splits_file": str(SPLITS_PATH.relative_to(config.REPO_ROOT)),
-            },
-            "features": {
-                "blocks": list(final_outcome.spec.blocks),
-                "n_features": final_outcome.n_features,
-                "feature_names_sha1": hashlib.sha1("\n".join(final_outcome.spec.feature_names).encode("utf-8")).hexdigest(),
-            },
-            "model": {
-                "name": "M1",
-                "description": candidates["M1"].description,
-                "family_params": chosen_family_params,
-                "severity_params": chosen_severity_params,
-                "family_n_estimators": final_candidates["M1"].family_params.get("n_estimators"),
-                "severity_n_estimators": final_candidates["M1"].severity_params.get("n_estimators"),
-                "top_k": final_outcome.model.top_k,
-                "n_families": len(final_outcome.model.families),
-                "severities": list(final_outcome.model.severities),
-                "n_valid_pairs": len(final_outcome.model.valid_pairs),
-            },
-            "best_iterations": {
-                "family": final_outcome.best_iterations["family"],
-                "severity": final_outcome.best_iterations["severity"],
-                "cv_family_folds": best_iterations.get("M1", {}).get("family"),
-                "cv_severity_folds": best_iterations.get("M1", {}).get("severity"),
-            },
-            "test_metrics": final_test_block,
-            "reproduce": [
-                "python scripts/02_train.py --cv",
-                "python scripts/03_evaluate.py",
-                "python scripts/04_figures.py",
-            ],
-        }
-        models.save_bundle(BUNDLE_PATH, final_outcome.model, final_outcome.spec, metadata)
+        metadata = build_final_metadata(
+            final_outcome,
+            final_candidates[winner],
+            candidates[winner],
+            ds,
+            final_test_block,
+            best_iterations.get(winner, {}),
+            chosen_family_params,
+            chosen_severity_params,
+        )
+        bundle_spec = final_outcome.input_spec if final_candidates[winner].kind in NN_KINDS else final_outcome.spec
+        models.save_bundle(BUNDLE_PATH, final_outcome.model, bundle_spec, metadata)
         write_json(METADATA_PATH, metadata)
+        # Si el ganador no es M1, el artefacto de M1 se conserva (no se borra)
+        # con otro nombre para que siga siendo reproducible y auditable.
+        if winner != "M1" and "M1" in final_outcomes:
+            m1_outcome = final_outcomes["M1"]
+            m1_metadata = build_final_metadata(
+                m1_outcome,
+                final_candidates["M1"],
+                candidates["M1"],
+                ds,
+                doc["candidates"]["M1"]["test"],
+                best_iterations.get("M1", {}),
+                chosen_family_params,
+                chosen_severity_params,
+            )
+            models.save_bundle(LGBM_BUNDLE_PATH, m1_outcome.model, m1_outcome.spec, m1_metadata)
+            write_json(LGBM_METADATA_PATH, m1_metadata)
+            doc["notes"].append(
+                f"M1 conservado en {LGBM_BUNDLE_PATH.name}; el modelo final es {winner}."
+            )
         doc["final_model"] = {
-            "name": "M1",
+            "name": winner,
             "bundle": str(BUNDLE_PATH.relative_to(config.REPO_ROOT)),
             "metadata": str(METADATA_PATH.relative_to(config.REPO_ROOT)),
             "best_iterations": final_outcome.best_iterations,
             "test": final_test_block,
+            "selection_score": ranking[0]["selection_score"] if ranking else None,
+            "retained_lgbm_bundle": str(LGBM_BUNDLE_PATH.relative_to(config.REPO_ROOT)) if winner != "M1" else None,
         }
-        write_json(LEARNING_CURVES_PATH, {"model": "M1", "runs": curves_by_fold})
+        doc["example_prediction"] = example_prediction(ds, final_outcome, final_preds[winner], test_idx, position=0)
+        write_json(LEARNING_CURVES_PATH, {"model": winner, "runs": curves_by_fold, "nn_runs": nn_curves_by_fold})
         write_json(RESULTS_DIR / "example_prediction.json", doc["example_prediction"])
+        _write_nn_learning_figures(nn_curves_by_fold, logger)
 
     doc["elapsed_seconds"] = float(time.perf_counter() - started)
     write_json(RESULTS_DIR / "metrics.json", doc)
@@ -1293,7 +1559,10 @@ def run_cv(
             "probe": probe,
             "budget": plan,
             "elapsed_seconds": doc["elapsed_seconds"],
+            "device": device,
             "chosen": {"family": best_family["config"], "severity": best_severity["config"]},
+            "selection": doc["selection"],
+            "final_model": winner,
             "test_exact_accuracy": {name: entry["test"]["combined"]["exact_accuracy"] for name, entry in doc["candidates"].items() if "test" in entry},
             "budget_decisions": doc["notes"],
         },
@@ -1301,7 +1570,7 @@ def run_cv(
     logger.info("cv terminado", extra={"fields": {"elapsed_minutes": round(doc["elapsed_seconds"] / 60, 1)}})
 
     if refit_full and final_outcome is not None:
-        refit_all(ds, final_candidates["M1"], logger)
+        refit_all(ds, final_candidates[winner], logger)
     return doc
 
 

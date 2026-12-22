@@ -21,3 +21,16 @@ MSI608 Proyecto 1 2026.docx
 
 # Logs
 logs/
+# Excepción: los dos logs de la corrida --cv se versionan (kilobytes) porque
+# son la evidencia de la variabilidad entre corridas que cita el ADR 0003
+# («Reproducibilidad en GPU solo hasta precisión numérica»). El resto de
+# reports/results/logs/ sigue ignorado.
+!reports/results/logs/
+reports/results/logs/*
+!reports/results/logs/02_train_cv.jsonl
+!reports/results/logs/02_train_cv_run1.jsonl
+
+# Secretos y variables de entorno (nunca se versionan)
+.env
+.env.*
+!.env.example

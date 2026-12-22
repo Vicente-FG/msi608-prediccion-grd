@@ -5,7 +5,8 @@ Course project for **MSI608 (Tópico de Especialidad en Ciencia de Datos)** at U
 (ICD-10 diagnoses, ICD-9-MC procedures, age and sex).
 
 - Repository: https://github.com/Vicente-FG/msi608-prediccion-grd *(public, branch `main`)*
-- Paper (IEEE Access): sources in `docs/paper/` — Overleaf: `<OVERLEAF_URL>` *(pending)*
+- Paper (IEEE Access): sources in `docs/paper/` — Overleaf: `<OVERLEAF_URL>` *(placeholder pending
+  completion by the repository owner; nothing is filled in until the project is uploaded)*
 - Final model: `models/final/hierarchical_model.joblib` (M2, hierarchical MLP in PyTorch) +
   `models/final/metadata.json`; the M1 LightGBM bundle is retained in
   `models/final/hierarchical_lgbm.joblib` (+ `metadata_lgbm.json`)
@@ -67,8 +68,8 @@ proyecto1-2026/
 │   ├── paper/                       # IEEE Access manuscript sources (refs.bib, literature_matrix.md)
 │   └── presentation/                # avance_2026-12-19.pptx + guion_avance.md
 ├── grd/                             # package: config, data, features, metrics, models, nn, train, evaluate, predict
-├── models/final/                    # hierarchical_model.joblib (M2, 6.1 MB) + metadata.json
-│                                    # hierarchical_lgbm.joblib (M1, 12.8 MB) + metadata_lgbm.json
+├── models/final/                    # hierarchical_model.joblib (M2, 6.37 MB (6.08 MiB; 6,372,641 bytes)) + metadata.json
+│                                    # hierarchical_lgbm.joblib (M1, 13.38 MB (12.76 MiB; 13,380,315 bytes)) + metadata_lgbm.json
 ├── notebooks/01_eda_calidad.ipynb   # EDA notebook reusing scripts/01_eda.py
 ├── reports/
 │   ├── eda/{tables,figures}/        # data-quality tables and figures
@@ -121,9 +122,13 @@ candidates M2 and M3:
 | `cpu` | forces the CPU — slower, but the run is **exactly reproducible** (fixed seeds and deterministic torch kernels; `tests/test_nn.py::test_determinism_on_cpu_with_the_same_seed`) |
 | `cuda` | fails with a clear error when no GPU is present, instead of silently degrading to the CPU |
 
-On GPU the reductions are not deterministic, so two consecutive runs of the same protocol differ by up
-to **0.006 in exact-match** and **0.022 in family macro-F1** (the selection decision is robust: M2 wins
-the criterion in both runs).
+On GPU the reductions are not deterministic, so the protocol is reproducible only up to numerical
+precision: comparing the two runs with the same seed
+(`reports/results/logs/02_train_cv.jsonl` and `reports/results/logs/02_train_cv_run1.jsonl`), the
+largest difference is **0.008 in the fold-level exact match** and **0.017 in the fold-level family
+macro-F1**, **0.017 and 0.040 on the held-out fold**, and **0.0001 and 0.0003 in the pooled
+out-of-fold metrics**; the regenerated ablation varies by up to **0.012 in family macro-F1** and
+**0.010 in weight MAE**. The selection decision is robust: M2 wins the criterion in both runs.
 
 **Notebook note.** `nbconvert` is pinned to **7.16.4** because 7.18 does not import on the development
 machine (blocked `turbohtml` DLL). To re-execute `notebooks/01_eda_calidad.ipynb` there, register the
@@ -150,9 +155,11 @@ Run the steps in this order:
 ```
 
 `02_train.py --cv` trains the seven candidates (B0, B1, B2, C1, M1, M2, M3) under the same protocol —
-same `FeatureSpec`, same splits, fold 0 untouched — then refits the selected model (M2) on folds 1–4 and
-evaluates it once on fold 0 (test, n = 2,910). The bundle and its metadata are written by the script
-itself; `models/final/hierarchical_lgbm.joblib` keeps M1 when the winner is not M1.
+same `FeatureSpec`, same splits — and then refits the selected model (M2) on folds 1–4. Fold 0 was
+neither used for training nor for hyperparameter tuning; the final model is selected with the
+cross-validation metrics of folds 1–4 (ADR 0003), and fold 0 is evaluated once, at the end, to report
+the performance of the selected model (test, n = 2,910). The bundle and its metadata are written by the
+script itself; `models/final/hierarchical_lgbm.joblib` keeps M1 when the winner is not M1.
 
 The whole chain is also available as `run_all.ps1`:
 
@@ -190,7 +197,7 @@ bundle), `02_train.py --cv --device cpu` (exactly reproducible, slower), `03_eva
 
 Final model **M2**: a hierarchical MLP in PyTorch (trunk 6,231→256→128, family head 210, severity head
 conditioned on the family one-hot), 6,231 sparse features, product rule over the top-5 families with the
-valid-pair mask. Test = fold 0 (n = 2,910, untouched during development).
+valid-pair mask. Test = fold 0 (n = 2,910), evaluated once at the end to report the selected model.
 
 | Candidate | Test exact-match GRD | Combined macro-F1 | Family macro-F1 | Severity macro-F1 | Weight MAE |
 |---|---|---|---|---|---|
@@ -204,12 +211,15 @@ valid-pair mask. Test = fold 0 (n = 2,910, untouched during development).
 
 M2 wins all five reported metrics, so there is no trade-off to declare against M1: +7.2 points of
 exact-match, +18.2 of family macro-F1, +14.1 of combined macro-F1, +0.6 of severity macro-F1 and
-−0.0166 of weight MAE. The advantage is not an artefact of the test fold: on the 4 development folds M2
-reaches 0.8290 ± 0.0051 exact-match against 0.7517 ± 0.0065 of M1. The course LSTM (M3) stays far
-behind (0.5574 exact-match): with 8,736 training rows, 210 classes and a 65-token sequence it does not
-capture the interactions between codes that the dense MLP does. The selection rule and the full ranking
-are in `docs/adr/0003-seleccion-de-modelo.md`. Full metrics: `models/final/metadata.json` and
-`reports/results/metrics.json`; per-class, rarity and ablation tables in `reports/results/tables/`.
+−0.0166 of weight MAE. The final model is selected with the cross-validation metrics of folds 1–4
+(ADR 0003), so the test fold plays no part in the choice, and the advantage is not an artefact of that
+fold: on the 4 development folds M2 reaches 0.8290 ± 0.0051 exact-match against 0.7517 ± 0.0065 of M1
+(family macro-F1 0.6268 against 0.4388 and combined macro-F1 0.5614 against 0.4063). The course LSTM
+(M3) stays far behind (0.5574 exact-match): with 8,736 training rows, 210 classes and a 65-token
+sequence it does not capture the interactions between codes that the dense MLP does. The selection rule
+and the full ranking are in `docs/adr/0003-seleccion-de-modelo.md`. Full metrics:
+`models/final/metadata.json` and `reports/results/metrics.json`; per-class, rarity and ablation tables
+in `reports/results/tables/`.
 
 ## Data
 
@@ -235,7 +245,8 @@ catalog coverage: `docs/data_card.md`.
 
 The manuscript is written (6 pages: body + 22 verified references) and the sources live in
 `docs/paper/` (bibliography and literature matrix), ready to compile on Overleaf: `<OVERLEAF_URL>`
-*(pending)*. The final PDF and the author line with RUTs are pending.
+*(placeholder pending completion by the repository owner)*. The final PDF and the author line with RUTs
+are pending.
 
 ## Reproducibility notes
 
@@ -244,10 +255,12 @@ The manuscript is written (6 pages: body + 22 verified references) and the sourc
 - Splits are deterministic and grouped by the SHA-1 of the raw input vector; indices are versioned in
   `reports/results/splits.json`.
 - On CPU the neural candidates are exactly reproducible (fixed seeds, deterministic torch kernels;
-  verified by `tests/test_nn.py`). On GPU the CUDA reductions are not deterministic: two consecutive runs
-  of the protocol gave M2 an exact-match of 0.8533 and 0.8364 (family macro-F1 0.6468 and 0.6866), so
-  GPU results vary by up to 0.006 in exact-match and 0.022 in family macro-F1. The selection decision
-  is robust (M2 wins the criterion in both runs).
+  verified by `tests/test_nn.py`). On GPU the CUDA reductions are not deterministic: the two seeded runs
+  of the protocol gave M2 an exact match of 0.8533 and 0.8364 (family macro-F1 0.6468 and 0.6866), so
+  the largest difference is 0.008 in the fold-level exact match and 0.017 in the fold-level family
+  macro-F1, 0.017 and 0.040 on the held-out fold, and 0.0001 and 0.0003 in the pooled out-of-fold
+  metrics; the regenerated ablation varies by up to 0.012 in family macro-F1 and 0.010 in weight MAE.
+  The selection decision is robust (M2 wins the criterion in both runs).
 - Exact library versions are pinned in `requirements.txt` and recorded in `models/final/metadata.json`
   and `reports/run_manifest.json`.
 - Results may differ slightly on another machine or OS (thread scheduling, BLAS, library versions).
@@ -268,8 +281,9 @@ The manuscript is written (6 pages: body + 22 verified references) and the sourc
 6. **Small dataset for a neural model** — 14,561 rows (8,736 in the quick run, 11,651 in development)
    spread over 210 families and 526 GRDs; the class weights (∝ 1/√frequency) that would compensate for
    the imbalance exist but are disabled by default.
-7. **GPU reproducibility is only numerical** — see *Reproducibility notes*: up to 0.006 in exact-match
-   between consecutive runs; CPU is exact.
+7. **GPU reproducibility is only numerical** — see *Reproducibility notes*: up to 0.017 in exact match
+   and 0.040 in family macro-F1 on the held-out fold between the two seeded runs (0.008 and 0.017 per
+   fold); CPU is exact.
 
 ## License
 
@@ -302,5 +316,7 @@ exact-match del GRD 0,8533, macro-F1 de familia 0,6468, macro-F1 de severidad 0,
 0,5911 y MAE del Peso v31 0,0719, frente a 0,7818 / 0,4644 / 0,9096 / 0,4503 / 0,0885 del LightGBM
 jerárquico M1 (cuyo bundle se conserva). **Advertencia de alcance:** el GRD se deriva de las variables de
 entrada, así que el modelo reproduce el agrupador y no predice al ingreso; en GPU la reproducibilidad es
-solo numérica (hasta 0,006 de exact-match entre corridas), mientras que en CPU es exacta. Documentación en
+solo numérica (entre las dos corridas con la misma semilla, hasta 0,008 de exact-match y 0,017 de
+macro-F1 de familia por fold, y 0,017 y 0,040 en el fold de test; la ablación regenerada varía hasta
+0,012 en macro-F1 de familia y 0,010 en el MAE del peso), mientras que en CPU es exacta. Documentación en
 `docs/model_card.md`, `docs/data_card.md` y `docs/adr/`.

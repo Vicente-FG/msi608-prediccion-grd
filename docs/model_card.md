@@ -1,8 +1,8 @@
 # Model card — M2: MLP jerárquico en PyTorch (familia + severidad)
 
 - **Proyecto:** MSI608 — Proyecto 1: Predicción del GRD (UNAB)
-- **Versión del artefacto:** `models/final/hierarchical_model.joblib` (6,4 MB) con `models/final/metadata.json`
-- **Artefacto conservado del modelo anterior:** `models/final/hierarchical_lgbm.joblib` (M1, LightGBM jerárquico, 13,4 MB) con `models/final/metadata_lgbm.json`
+- **Versión del artefacto:** `models/final/hierarchical_model.joblib` (6,37 MB (6,08 MiB; 6.372.641 bytes)) con `models/final/metadata.json`
+- **Artefacto conservado del modelo anterior:** `models/final/hierarchical_lgbm.joblib` (M1, LightGBM jerárquico, 13,38 MB (12,76 MiB; 13.380.315 bytes)) con `models/final/metadata_lgbm.json`
 - **Fecha del entrenamiento:** 2026-12-22 (commit `99f5ec1` según `metadata.json`)
 - **Última verificación:** 2026-12-22
 
@@ -41,8 +41,8 @@
 - **Candidatos evaluados:** siete (B0, B1, B2, C1, M1, M2 y M3) con el mismo `FeatureSpec`, las mismas particiones y el mismo protocolo (`scripts/02_train.py --cv`).
 - **Selección de hiperparámetros:** grilla reducida (4 configuraciones de familia, 3 de severidad) evaluada en folds 1–3 → fold 4 para M1. **M2 y M3 no tienen búsqueda**: su configuración es la fijada por el plan; solo se eligió el número de épocas del reentrenamiento final.
 - **Validación cruzada:** 4 folds rotando sobre los folds 1–4, con métricas OOF agrupadas.
-- **Modelo final:** reentrenado en los folds 1–4 y evaluado una sola vez en el fold 0.
-- **Regla de selección (ADR 0003):** exact-match del GRD + macro-F1 combinado + macro-F1 de severidad (suma de los tres; desempate por exact-match). M2 gana con 2,3599 frente a 2,1417 de M1.
+- **Modelo final:** reentrenado en los folds 1–4. El fold 0 no se usó para entrenar ni para ajustar hiperparámetros; la elección del modelo final se hace con las métricas de validación cruzada de los folds 1–4 (ADR 0003) y el fold 0 se evalúa una sola vez, al cierre, para reportar el desempeño del modelo elegido.
+- **Regla de selección (ADR 0003):** exact-match del GRD + macro-F1 combinado + macro-F1 de severidad (suma de los tres; desempate por exact-match). La elección se toma con las métricas de CV de los folds 1–4, donde M2 gana las tres: exact-match 0,8290 frente a 0,7517 de M1, macro-F1 combinado 0,5614 frente a 0,4063 y macro-F1 de severidad 0,9070 frente a 0,8923. La puntuación que quedó registrada en el artefacto (`metrics.json`, `selection.ranking`), calculada sobre el fold 0 de test, es 2,3599 para M2 frente a 2,1417 de M1.
 - **Guarda de fuga:** `FeatureSpec` rechaza cualquier DataFrame que contenga `GRD`, `grd_code`, `grd_desc`, `family` o `severity`, y solo acepta las 67 columnas de entrada. `Peso v31`, precio FONASA, `TIPO_COD` y `CDM` nunca son features; el peso se usa solo como métrica.
 - Detalle en `docs/adr/0002-fuga-y-validacion.md` y `docs/adr/0003-seleccion-de-modelo.md`.
 
@@ -61,7 +61,7 @@ Bloques de `grd/features.py` (vocabularios aprendidos solo con las filas de entr
 
 ## 5. Métricas finales (fold 0 de test, n = 2.910)
 
-**Nivel familia** (186 familias presentes en test)
+**Nivel familia** (186 familias en la unión de etiquetas verdaderas y predichas; 181 presentes en el test)
 
 | Métrica | Valor |
 |---|---|
@@ -81,7 +81,7 @@ Bloques de `grd/features.py` (vocabularios aprendidos solo con las filas de entr
 | Macro-F1 marginal | 0,9160 |
 | F1 por clase | severidad 1: 0,9557 (1.459 filas) · severidad 2: 0,8565 (659) · severidad 3: 0,9345 (792) |
 
-**Combinado (GRD completo)** (405 clases GRD presentes en test)
+**Combinado (GRD completo)** (405 clases GRD en la unión de etiquetas verdaderas y predichas; 379 presentes en el test)
 
 | Métrica | Valor |
 |---|---|
@@ -126,7 +126,7 @@ Bloques de `grd/features.py` (vocabularios aprendidos solo con las filas de entr
 | F3 — F2 + diagnóstico y procedimiento principal | 0,6013 | 0,9035 | 0,8237 | 0,0970 | 5.482 |
 | F4 — F3 + capítulos y categorías | 0,6231 | 0,9082 | 0,8316 | 0,0871 | 5.624 |
 
-La ablación **sigue al candidato ganador**: `scripts/03_evaluate.py` reconstruye el `Candidate` del modelo final desde la configuración guardada en `metrics.json` (mismo código que el reentrenamiento final de `grd/train.py`), de modo que un cambio de ganador en el ADR 0003 se refleja en la ablación sin editar el script. Como M2 se entrena en GPU, estas cifras tienen variabilidad numérica entre corridas (dos corridas consecutivas difirieron hasta 0,006 en el exact-match y 0,022 en el macro-F1 de familia); en CPU la reproducibilidad es exacta.
+La ablación **sigue al candidato ganador**: `scripts/03_evaluate.py` reconstruye el `Candidate` del modelo final desde la configuración guardada en `metrics.json` (mismo código que el reentrenamiento final de `grd/train.py`), de modo que un cambio de ganador en el ADR 0003 se refleja en la ablación sin editar el script. Como M2 se entrena en GPU, estas cifras tienen variabilidad numérica entre corridas: la ablación regenerada varía hasta **0,012 en macro-F1 de familia** y **0,010 en el MAE del peso**. En CPU la reproducibilidad es exacta.
 
 **Error por rareza de la familia** (test, fold 0, modelo final M2):
 
@@ -142,10 +142,10 @@ La ablación **sigue al candidato ganador**: `scripts/03_evaluate.py` reconstruy
 1. **Fuga por construcción.** 14.394 de 14.405 vectores de entrada distintos mapean a un único GRD: las métricas miden fidelidad al agrupador, no predicción al ingreso.
 2. **Ambigüedad neonatal.** 11 vectores (126 filas, todas con edad 0) corresponden a más de un GRD porque falta el peso al nacer; es un límite irreducible del exact-match.
 3. **Cola larga.** 76 clases GRD tienen un solo ejemplo y 199 menos de 5; en las familias con 1–4 ejemplos el exact-match queda en 0,3200 y el macro-F1 no puede acercarse a 1,0.
-4. **Cobertura del test.** El fold 0 contiene 186 familias y 405 clases GRD presentes, no las 526 del dataset.
+4. **Cobertura del test.** El fold 0 contiene 181 familias y 379 clases GRD presentes (186 familias y 405 códigos en la unión de etiquetas verdaderas y predichas), no las 210 familias y 526 códigos del dataset.
 5. **Techo de la regla de producto.** El argmax conjunto solo considera las top-5 familias de `P1` (top-5 de familia = 0,9601).
 6. **Sin validación externa ni temporal.** No hay fecha de egreso ni datos de otro hospital; no se puede afirmar generalización.
-7. **Reproducibilidad en GPU solo hasta precisión numérica.** Dos corridas consecutivas del mismo protocolo en la RTX 5060 dieron a M2 un exact-match de 0,8533 y 0,8364 (macro-F1 de familia 0,6468 y 0,6866). En CPU la reproducibilidad es exacta. La decisión es robusta: M2 gana el criterio en ambas corridas.
+7. **Reproducibilidad en GPU solo hasta precisión numérica.** En GPU la reproducibilidad es solo numérica: comparando las dos corridas con la misma semilla (`reports/results/logs/02_train_cv.jsonl` y `reports/results/logs/02_train_cv_run1.jsonl`), la diferencia máxima por fold es de **0,008 en exact-match** y **0,017 en macro-F1 de familia**, de **0,017 y 0,040 en el fold de test** y de **0,0001 y 0,0003 en las métricas OOF agregadas**; la ablación regenerada varía hasta **0,012 en macro-F1 de familia** y **0,010 en el MAE del peso**. En CPU la reproducibilidad es exacta. La decisión es robusta: M2 gana el criterio en ambas corridas.
 8. **Sobreajuste.** La entropía cruzada de entrenamiento de M2 baja de 3,94 a 0,02 mientras la de validación sube a ~0,67: el modelo memoriza el desarrollo. Falta regularización explícita (early stopping más agresivo, `weight_decay` mayor, augmentation).
 9. **Sin búsqueda de hiperparámetros para M2.** La arquitectura y el optimizador son los fijados por el plan; solo se eligió el número de épocas del reentrenamiento final (mediana de las mejores de los 4 folds).
 10. **Pesos de muestra desactivados.** El flag `class_weight_sqrt` (∝ 1/√frecuencia) existe pero está apagado: el desbalance se mide con macro-F1 y top-k y no se compensa a ciegas.

@@ -63,19 +63,23 @@ V-F o las limitaciones de la sección VI.
 
 **Estado del texto.** Con el cambio de modelo (M1 → M2) el cuerpo creció en ~300 palabras: se
 recortó el texto de III-D/III-E, V-D/V-E, II y VI hasta dejar el cuerpo en **3.899 palabras
-contadas** (abstract incluido), dentro del rango objetivo de 3.300–3.900. La Fig. 1 creció
+contadas** (abstract incluido). Las correcciones documentales del 22 de diciembre (protocolo del
+fold 0, variabilidad en GPU, variabilidad de la ablación y comparación histórica con M1 en el
+análisis por rareza) suman **+176 palabras**, con lo que el cuerpo queda en **4.076 palabras
+contadas**, por encima del rango objetivo de 3.300–3.900: el margen de página es ahora **menor que
+en la versión anterior**. La Fig. 1 creció
 0,5 in respecto de la versión anterior (el diagrama del MLP ocupa más alto que el de LightGBM) y
-la Tabla II tiene dos filas más, así que el margen de página es **menor que en la versión
-anterior**: si Overleaf muestra 7 páginas de cuerpo, recortar primero V-D/V-E y luego
-III-D/III-E, nunca las referencias, las figuras ni las tablas.
+la Tabla II tiene dos filas más. **Si Overleaf muestra 7 páginas de cuerpo, recortar primero V-D/V-E
+y luego III-D/III-E** (redundancia de prosa, nunca cifras), nunca las referencias, las figuras ni las
+tablas.
 
 **Estimación de espacio usada** (geometría leída de `ieeeaccess.cls`: `\textwidth` 177,53 mm,
 `\columnwidth` 85,29 mm, `\textheight` 672 pt, cuerpo Times 10/12 pt ≈ 56 líneas por columna):
 el bloque de título+abstract, las 4 figuras y las 4 tablas consumen ≈ 2,3 páginas, de modo que en
-6 páginas caben ≈ 3.900 palabras de texto. El manuscrito tiene **3.899 palabras contadas**
-(≈ 3.780 renderizadas, descontando comandos y comentarios), es decir, con un margen muy
-escaso; la verificación independiente obtain ≈ 3.790 palabras renderizadas (otra convención de
-tokenización).
+6 páginas caben ≈ 3.900 palabras de texto. El manuscrito tiene **4.076 palabras contadas**
+(≈ 3.950 renderizadas, descontando comandos y comentarios), es decir, **sin margen o con margen
+negativo**: el cuerpo puede ocupar las 6 páginas por completo o desbordar a la 7.ª, en cuyo caso
+aplica el recorte indicado arriba.
 
 ## 4. Placeholders que hay que reemplazar antes de enviar
 
@@ -86,7 +90,7 @@ tokenización).
 | `\doi{10.1109/ACCESS.XXXXXXX}` | `main.tex` | DOI asignado por IEEE (o borrar la línea si aún no existe) |
 | `\history{Date of publication xxxx 00, 0000, …}` | `main.tex` | Fechas reales de publicación |
 | `\tfootnote{[Support and funding information…]}` | `main.tex` | Financiamiento o "This work was supported by…" |
-| `<OVERLEAF_URL>` | `main.tex` (*Data and Code Availability*) | URL del proyecto Overleaf (pendiente) |
+| `<OVERLEAF_URL>` | `main.tex` (*Data and Code Availability*) | URL del proyecto Overleaf — **pendiente de completar por el autor del proyecto**; no se rellena con ninguna URL inventada |
 
 La URL del repositorio **ya está puesta** en `main.tex`:
 `https://github.com/Vicente-FG/msi608-prediccion-grd` (pública, rama `main`, verificada contra el
@@ -155,9 +159,14 @@ esa línea.
 
 ## 7. Cifras de validación (última corrida)
 
-- Cuerpo: **3.899 palabras** — `main.tex` 384 (incluye el abstract de 242), I 342, II 458, III 1.066,
-  IV 262, V 833, VI 362, VII 192. Tablas: 675 palabras (captions + celdas).
-- Abstract: 242 palabras (límite IEEE Access: 150–250).
+- Cuerpo: **4.076 palabras contadas** — `main.tex` 427, I 338, II 457, III 1.144, IV 297, V 865,
+  VI 366, VII 182. Conteo reproducible (comentarios y matemáticas inline excluidos, tokens
+  restantes): el mismo conteo da **3.900** sobre la versión anterior del 22 de diciembre —las
+  3.899 declaradas entonces—, de modo que el aumento es de **+176 palabras** por las correcciones
+  documentales (protocolo del fold 0, variabilidad en GPU y de la ablación, comparación histórica
+  con M1 en el análisis por rareza y placeholder de Overleaf). Tablas: 675 palabras (captions +
+  celdas).
+- Abstract: 242 palabras (límite IEEE Access: 150–250), sin cambios.
 - `refs.bib`: 22 entradas, sin duplicados; **22 claves citadas, ninguna ausente y ninguna sin citar**.
 - 27 etiquetas y 9 `\ref`, ninguno colgante; los 11 `\input` y las 5 figuras existen.
 - 4 figuras y 4 tablas en el cuerpo; balance de llaves 0 en todos los archivos; sin decimales con coma.

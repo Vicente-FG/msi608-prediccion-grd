@@ -810,7 +810,7 @@ def slide_metodologia(prs: Presentation, metadata: dict | None) -> None:
                 "space_after": 6,
             },
             {
-                "text": "**Protocolo común:** los siete candidatos compiten con el mismo FeatureSpec, los mismos splits y el fold 0 intocable (20 % de test, n = 2.910).",
+                "text": "**Protocolo común:** los siete candidatos compiten con el mismo FeatureSpec y los mismos splits. El fold 0 no se usó para entrenar ni para ajustar hiperparámetros; la elección del modelo final se hace con las métricas de validación cruzada de los folds 1–4 (ADR 0003) y el fold 0 se evalúa una sola vez, al cierre, para reportar el desempeño del modelo elegido (20 % de test, n = 2.910).",
                 "size": 12.5,
                 "bullet": "•",
                 "space_after": 6,
@@ -1031,8 +1031,10 @@ def slide_experimentos(prs: Presentation, comparison: list[dict] | None, example
         LEFT,
         table_bottom + 0.08,
         7.6,
-        f"Test = fold 0 (n = {n_test}) para los siete candidatos; el fold 0 no se usó para elegir modelos.",
-        size=11.5,
+        f"Test = fold 0 (n = {n_test}) para los siete candidatos; la elección del modelo final se hace "
+        "con las métricas de validación cruzada de los folds 1–4 (ADR 0003) y el fold 0 se evalúa una "
+        "sola vez, al cierre, para reportar el desempeño del modelo elegido.",
+        size=11,
     )
 
     if figures.get("confusion"):
@@ -1046,7 +1048,7 @@ def slide_experimentos(prs: Presentation, comparison: list[dict] | None, example
             size=10.5,
         )
 
-    curves_top = table_bottom + 0.52
+    curves_top = table_bottom + 0.62
     if figures.get("curves") and (7.4 - curves_top) >= 1.1:
         add_picture_fit(slide, figures["curves"], LEFT, curves_top, 7.4, 7.4 - curves_top)
 
@@ -1169,7 +1171,7 @@ def slide_conclusion(prs: Presentation, comparison: list[dict] | None) -> None:
     conclusions = [
         "El problema está bien formulado y es reproducible: 526 GRD = 210 familias con hasta 3 niveles de severidad, con features 100 % disponibles en el egreso codificado.",
         "La formulación jerárquica familia → severidad es la apuesta metodológica, apoyada en DRG-LLaMA (top-1 de 52,0 % a 67,8 % / 67,5 %).",
-        "El diseño de validación (StratifiedGroupKFold agrupado por hash del vector de features) evita la fuga por duplicados y deja el fold 0 intocable hasta la entrega final.",
+        "El diseño de validación (StratifiedGroupKFold agrupado por hash del vector de features) evita la fuga por duplicados. El fold 0 no se usó para entrenar ni para ajustar hiperparámetros; la elección del modelo final se hace con las métricas de validación cruzada de los folds 1–4 (ADR 0003) y el fold 0 se evalúa una sola vez, al cierre, para reportar el desempeño del modelo elegido.",
     ]
     if summary:
         best = summary["rows"][0]
@@ -1341,7 +1343,21 @@ def build() -> None:
 # --------------------------------------------------------------------------- #
 FORBIDDEN_TEXT = ["indicar", "incluir referencias", "cuál es el plan", "¿por qué es importante"]
 #: Afirmaciones que quedaron obsoletas con el cambio de modelo final.
-STALE_TEXT = ["resultados preliminares", "preliminar (corrida --quick)", "m1 es el mejor", "falta el ejemplo"]
+STALE_TEXT = [
+    "resultados preliminares",
+    "preliminar (corrida --quick)",
+    "m1 es el mejor",
+    "falta el ejemplo",
+    # redacción previa del protocolo del fold 0 (ver ADR 0003)
+    "el fold 0 no se usó para elegir modelos",
+    "fold 0 intocable",
+]
+#: Redacción del protocolo del fold 0 que debe aparecer en el deck.
+FOLD0_PROTOCOL = (
+    "el fold 0 no se usó para entrenar ni para ajustar hiperparámetros",
+    "folds 1–4",
+    "se evalúa una sola vez, al cierre",
+)
 
 
 def slide_text(slide) -> str:
@@ -1429,6 +1445,13 @@ def validate() -> int:
                 problems.append(f"{label} ({value}) no aparece en el deck")
     else:
         problems.append("metrics.json: NO existe")
+
+    deck_text = "\n".join(slide_text(slide) for slide in prs.slides).lower()
+    missing_protocol = [part for part in FOLD0_PROTOCOL if part.lower() not in deck_text]
+    if missing_protocol:
+        problems.append(f"el deck no declara el protocolo del fold 0 (falta: {missing_protocol})")
+    else:
+        print("OK: el deck declara el protocolo del fold 0 (selección por CV de los folds 1–4)")
 
     print("-" * 72)
 

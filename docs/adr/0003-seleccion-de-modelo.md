@@ -30,8 +30,12 @@ observados); no se modificó `grd/metrics.py` ni `grd/features.py`.
 **Regla de selección (sin cambios respecto de la versión del 2026-12-20):**
 desempeño end-to-end del GRD, es decir exact-match del GRD + macro-F1 combinado +
 macro-F1 de severidad, con consistencia jerárquica (el GRD predicho siempre es un par
-familia-severidad válido). El fold 0 se usa **una sola vez, al cierre**; toda la
-iteración ocurre en los folds 1–4.
+familia-severidad válido).
+
+**Sobre qué métricas se decide:** el fold 0 no se usó para entrenar ni para ajustar
+hiperparámetros; la elección del modelo final se hace con las métricas de validación cruzada de los
+folds 1–4 (ADR 0003) y el fold 0 se evalúa una sola vez, al cierre, para reportar el desempeño del
+modelo elegido. Toda la iteración ocurre en los folds 1–4.
 
 **Operacionalización:** suma de los tres términos (los tres en [0, 1]), con desempate
 por exact-match y luego por nombre del modelo. La puntuación y el ranking completo
@@ -66,7 +70,11 @@ el plan (no hay búsqueda de hiperparámetros para los candidatos neuronales):
 | **M2** | **MLP jerárquico en PyTorch (trunk 6.231→256→128)** | **0,8533** | **0,6468** | **0,9156** | **0,5911** | **0,0719** |
 | M3 | LSTM del curso corregido (`Embedding` → `LSTM(32)`) | 0,5574 | 0,1510 | 0,8874 | 0,1536 | 0,1634 |
 
-### Ranking por el criterio de selección (fold 0)
+### Ranking por el criterio de selección calculado sobre el fold 0 (artefacto publicado)
+
+Este es el ranking que quedó registrado en `reports/results/metrics.json` (`selection.ranking`),
+calculado sobre las métricas del fold 0 de test. La **decisión** se toma con las métricas de
+validación cruzada de los folds 1–4 (ver más abajo), con el mismo criterio.
 
 | Puesto | Modelo | Exact-match | Macro-F1 combinado | Macro-F1 severidad | Suma |
 |---|---|---|---|---|---|
@@ -92,6 +100,11 @@ el plan (no hay búsqueda de hiperparámetros para los candidatos neuronales):
 
 La ventaja de M2 no es un artefacto del fold de test: aparece en los cuatro folds de
 desarrollo (exact-match 0,8290 ± 0,0051 frente a 0,7517 ± 0,0065 de M1).
+
+Aplicando el mismo criterio de selección (suma de exact-match + macro-F1 combinado + macro-F1 de
+severidad) sobre las métricas de CV, **M2 gana las tres**: exact-match 0,8290 frente a 0,7517 de
+M1, macro-F1 combinado 0,5614 frente a 0,4063 y macro-F1 de severidad 0,9070 frente a 0,8923. El
+ganador es, por tanto, el mismo con cualquiera de las dos referencias.
 
 ## Trade-off honesto: M2 frente a M1
 
@@ -123,18 +136,22 @@ simple de auditar y de reentrenar; M2 es más exacto en el objetivo del proyecto
 ## Conservación del artefacto de M1
 
 Al cambiar el modelo final, el bundle de M1 **no se borra**: se publica como
-`models/final/hierarchical_lgbm.joblib` (13,4 MB) con su metadatos en
+`models/final/hierarchical_lgbm.joblib` (13,38 MB (12,76 MiB; 13.380.315 bytes)) con su metadatos en
 `models/final/metadata_lgbm.json`. El bundle del modelo final es
-`models/final/hierarchical_model.joblib` (M2, 6,4 MB) con `models/final/metadata.json`.
+`models/final/hierarchical_model.joblib` (M2, 6,37 MB (6,08 MiB; 6.372.641 bytes)) con
+`models/final/metadata.json`.
 La publicación la hace `grd/train.py::run_cv` después de aplicar el criterio de
 selección, no a mano.
 
 ## Limitaciones de la selección
 
-- **Reproducibilidad en GPU solo hasta precisión numérica.** Con la misma semilla, dos
-  corridas consecutivas del protocolo en la RTX 5060 dieron a M2 un exact-match de
-  0,8533 y 0,8364 (macro-F1 de familia 0,6468 y 0,6866); la variación proviene de las
-  reducciones no deterministas de CUDA y del redondeo al elegir la época de early
+- **Reproducibilidad en GPU solo hasta precisión numérica.** En GPU la reproducibilidad es solo
+  numérica: comparando las dos corridas con la misma semilla
+  (`reports/results/logs/02_train_cv.jsonl` y `reports/results/logs/02_train_cv_run1.jsonl`), la
+  diferencia máxima por fold es de 0,008 en exact-match y 0,017 en macro-F1 de familia, de 0,017 y
+  0,040 en el fold de test y de 0,0001 y 0,0003 en las métricas OOF agregadas; la ablación
+  regenerada varía hasta 0,012 en macro-F1 de familia y 0,010 en el MAE del peso. La variación
+  proviene de las reducciones no deterministas de CUDA y del redondeo al elegir la época de early
   stopping. En CPU la reproducibilidad es exacta (lo verifica
   `tests/test_nn.py::test_determinism_on_cpu_with_the_same_seed`). La **decisión es
   robusta**: M2 gana el criterio en ambas corridas (2,3599 y 2,3175 frente a los

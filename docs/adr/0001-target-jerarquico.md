@@ -1,9 +1,26 @@
 # ADR 0001 — Target jerárquico: familia + severidad
 
-- **Estado:** aceptada
+- **Estado:** aceptada (el punto 2 —modelo final— fue supersedido por el ADR 0003; ver la nota de supersesión)
 - **Fecha:** 2026-12-20
 - **Implementación:** `grd/data.py` (`add_targets`), `grd/models.py` (`HierarchicalModel`), `grd/metrics.py` (`rank_combined`, `predict_combined`)
 - **ADRs relacionadas:** ADR 0002 (fuga y validación), ADR 0003 (selección de modelo)
+
+## Nota de supersesión (2026-12-22)
+
+El **punto 2 de la Decisión** —"Modelo final M1 = dos LightGBM encadenados"— queda **supersedido por el
+ADR 0003**, que fija como modelo final a **M2, el MLP jerárquico en PyTorch** (candidatos B0, B1, B2, C1,
+M1, M2 y M3; M2 gana el criterio de selección con exact-match 0,8533, macro-F1 combinado 0,5911 y
+macro-F1 de severidad 0,9156 en el fold 0 de test). La decisión original **no se reescribe**: este ADR
+queda como registro de lo que se decidió el 2026-12-20.
+
+Lo que **sigue vigente** es el **target jerárquico** (punto 1: `family` = 5 primeros dígitos, `severity` =
+último dígito, GRD = familia ⊕ severidad) y la **decisión conjunta por regla de producto** (punto 3:
+`rank_combined` con las top-5 familias y la máscara de los 526 pares observados), porque M2 los comparte
+sin cambios con M1: `grd/data.py` y `grd/metrics.py` no se modificaron al cambiar de modelo final.
+
+**Las cifras de este ADR son las de M1** (la corrida de M1: exact-match 0,7818, macro-F1 combinado
+0,4503, top-5 de familia 0,9392) y quedan como histórico. Las cifras vigentes del modelo final están en
+el ADR 0003, en `docs/model_card.md` y en `reports/results/`.
 
 ## Contexto
 

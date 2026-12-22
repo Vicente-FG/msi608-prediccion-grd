@@ -119,16 +119,25 @@ candidates M2 and M3:
 | Value | Behaviour |
 |---|---|
 | `auto` (default) | CUDA when a GPU is available, CPU otherwise |
-| `cpu` | forces the CPU — slower, but the run is **exactly reproducible** (fixed seeds and deterministic torch kernels; `tests/test_nn.py::test_determinism_on_cpu_with_the_same_seed`) |
+| `cpu` | forces the CPU — slower, but the run is **exactly reproducible** (the seed is fixed before the model is built, and the deterministic torch kernels apply; `tests/test_nn.py::test_initial_weights_depend_only_on_the_model_seed` and `::test_trained_weights_are_reproducible_with_the_same_seed`) |
 | `cuda` | fails with a clear error when no GPU is present, instead of silently degrading to the CPU |
 
 On GPU the reductions are not deterministic, so the protocol is reproducible only up to numerical
-precision: comparing the two runs with the same seed
-(`reports/results/logs/02_train_cv.jsonl` and `reports/results/logs/02_train_cv_run1.jsonl`), the
+precision: comparing the two runs with the same seed, both versioned in
+`reports/results/logs/02_train_cv.jsonl` and `reports/results/logs/02_train_cv_run1.jsonl`, the
 largest difference is **0.008 in the fold-level exact match** and **0.017 in the fold-level family
 macro-F1**, **0.017 and 0.040 on the held-out fold**, and **0.0001 and 0.0003 in the pooled
-out-of-fold metrics**; the regenerated ablation varies by up to **0.012 in family macro-F1** and
-**0.010 in weight MAE**. The selection decision is robust: M2 wins the criterion in both runs.
+out-of-fold metrics**; the regenerated ablation, read from the versioned
+`reports/results/logs/03_evaluate.jsonl`, varies by up to **0.0094 in family macro-F1** and
+**0.0112 in weight MAE**. The selection decision is robust: M2 wins the criterion in both runs.
+
+**Published bundle and seeding order.** `models/final/hierarchical_model.joblib` is the bundle
+obtained in the versioned run and its metrics are the ones reported here. It was trained **before**
+the seeding order was corrected —the model used to be built before the seed was fixed, so its
+initialisation followed the global RNG state of the process— and therefore that artifact cannot be
+reproduced bit for bit from its initialisation. From that version on, training with the same seed
+on the same device is deterministic, with the caveat that GPU training keeps numerical variability
+between runs because of the order of floating-point operations.
 
 **Notebook note.** `nbconvert` is pinned to **7.16.4** because 7.18 does not import on the development
 machine (blocked `turbohtml` DLL). To re-execute `notebooks/01_eda_calidad.ipynb` there, register the
@@ -157,8 +166,9 @@ Run the steps in this order:
 `02_train.py --cv` trains the seven candidates (B0, B1, B2, C1, M1, M2, M3) under the same protocol —
 same `FeatureSpec`, same splits — and then refits the selected model (M2) on folds 1–4. Fold 0 was
 neither used for training nor for hyperparameter tuning; the final model is selected with the
-cross-validation metrics of folds 1–4 (ADR 0003), and fold 0 is evaluated once, at the end, to report
-the performance of the selected model (test, n = 2,910). The bundle and its metadata are written by the
+cross-validation metrics of folds 1–4 (ADR 0003); fold 0 is evaluated on the seven candidates to
+build the published comparison table, but that evaluation does not intervene in the choice of the
+final model (test, n = 2,910). The bundle and its metadata are written by the
 script itself; `models/final/hierarchical_lgbm.joblib` keeps M1 when the winner is not M1.
 
 The whole chain is also available as `run_all.ps1`:
@@ -243,8 +253,9 @@ catalog coverage: `docs/data_card.md`.
 
 ## Paper (IEEE Access)
 
-The manuscript is written (6 pages: body + 22 verified references) and the sources live in
-`docs/paper/` (bibliography and literature matrix), ready to compile on Overleaf: `<OVERLEAF_URL>`
+The manuscript is written (6 pages: body + 22 verified references; the body is **3,875 counted words**,
+within the ≈3,900-word budget for 6 pages) and the sources live in `docs/paper/` (bibliography and
+literature matrix), ready to compile on Overleaf: `<OVERLEAF_URL>`
 *(placeholder pending completion by the repository owner)*. The final PDF and the author line with RUTs
 are pending.
 
@@ -254,13 +265,21 @@ are pending.
   `force_col_wise=True` and `num_threads=4`.
 - Splits are deterministic and grouped by the SHA-1 of the raw input vector; indices are versioned in
   `reports/results/splits.json`.
-- On CPU the neural candidates are exactly reproducible (fixed seeds, deterministic torch kernels;
-  verified by `tests/test_nn.py`). On GPU the CUDA reductions are not deterministic: the two seeded runs
-  of the protocol gave M2 an exact match of 0.8533 and 0.8364 (family macro-F1 0.6468 and 0.6866), so
-  the largest difference is 0.008 in the fold-level exact match and 0.017 in the fold-level family
-  macro-F1, 0.017 and 0.040 on the held-out fold, and 0.0001 and 0.0003 in the pooled out-of-fold
-  metrics; the regenerated ablation varies by up to 0.012 in family macro-F1 and 0.010 in weight MAE.
-  The selection decision is robust (M2 wins the criterion in both runs).
+- On CPU the neural candidates are exactly reproducible: the seed is now fixed **before** the model
+  is built, and `tests/test_nn.py::test_initial_weights_depend_only_on_the_model_seed` and
+  `::test_trained_weights_are_reproducible_with_the_same_seed` verify it. On GPU the CUDA
+  reductions are not deterministic: the two seeded runs of the protocol gave M2 an exact match of
+  0.8533 and 0.8364 (family macro-F1 0.6468 and 0.6866), so the largest difference is 0.008 in the
+  fold-level exact match and 0.017 in the fold-level family macro-F1, 0.017 and 0.040 on the held-out
+  fold, and 0.0001 and 0.0003 in the pooled out-of-fold metrics; the regenerated ablation varies by
+  up to 0.0094 in family macro-F1 and 0.0112 in weight MAE. Both logs are versioned
+  (`reports/results/logs/02_train_cv.jsonl` and `02_train_cv_run1.jsonl`; the ablation in
+  `03_evaluate.jsonl`), so a clone can verify that evidence. The selection decision is robust (M2
+  wins the criterion in both runs).
+- The published bundle (`models/final/hierarchical_model.joblib`) is the one obtained in that
+  versioned run and its metrics are the reported ones; it was trained before the seeding order was
+  corrected, so its initialisation followed the global RNG state of the process and that artifact
+  cannot be reproduced bit for bit from its initialisation.
 - Exact library versions are pinned in `requirements.txt` and recorded in `models/final/metadata.json`
   and `reports/run_manifest.json`.
 - Results may differ slightly on another machine or OS (thread scheduling, BLAS, library versions).
@@ -283,7 +302,7 @@ are pending.
    the imbalance exist but are disabled by default.
 7. **GPU reproducibility is only numerical** — see *Reproducibility notes*: up to 0.017 in exact match
    and 0.040 in family macro-F1 on the held-out fold between the two seeded runs (0.008 and 0.017 per
-   fold); CPU is exact.
+   fold); CPU is exact since the seeding order was fixed, but the published bundle predates that fix.
 
 ## License
 
@@ -318,5 +337,6 @@ jerárquico M1 (cuyo bundle se conserva). **Advertencia de alcance:** el GRD se 
 entrada, así que el modelo reproduce el agrupador y no predice al ingreso; en GPU la reproducibilidad es
 solo numérica (entre las dos corridas con la misma semilla, hasta 0,008 de exact-match y 0,017 de
 macro-F1 de familia por fold, y 0,017 y 0,040 en el fold de test; la ablación regenerada varía hasta
-0,012 en macro-F1 de familia y 0,010 en el MAE del peso), mientras que en CPU es exacta. Documentación en
+0,0094 en macro-F1 de familia y 0,0112 en el MAE del peso), mientras que en CPU es exacta desde el
+arreglo del orden de la siembra (el bundle publicado se entrenó antes de ese arreglo). Documentación en
 `docs/model_card.md`, `docs/data_card.md` y `docs/adr/`.

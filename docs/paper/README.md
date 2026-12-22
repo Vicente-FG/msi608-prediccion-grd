@@ -12,7 +12,7 @@ El bundle publicado es `models/final/hierarchical_model.joblib`; M1 queda conser
 
 | Ruta | Qué es |
 |---|---|
-| `main.tex` | Preámbulo, front matter, abstract (242 palabras), keywords, `\input` de secciones y tablas, bibliografía |
+| `main.tex` | Preámbulo, front matter, abstract (238 palabras), keywords, `\input` de secciones y tablas, bibliografía |
 | `sections/01_introduction.tex` … `07_conclusion.tex` | Secciones I–VII |
 | `tables/table1_dataset.tex` … `table4_literature.tex` | Tablas I–IV (insertadas con `\input`) |
 | `figures/fig1_architecture.png` … `fig4_confusion_severity.png` | Figuras 1–4 del manuscrito |
@@ -65,21 +65,22 @@ V-F o las limitaciones de la sección VI.
 recortó el texto de III-D/III-E, V-D/V-E, II y VI hasta dejar el cuerpo en **3.899 palabras
 contadas** (abstract incluido). Las correcciones documentales del 22 de diciembre (protocolo del
 fold 0, variabilidad en GPU, variabilidad de la ablación y comparación histórica con M1 en el
-análisis por rareza) suman **+176 palabras**, con lo que el cuerpo queda en **4.076 palabras
-contadas**, por encima del rango objetivo de 3.300–3.900: el margen de página es ahora **menor que
-en la versión anterior**. La Fig. 1 creció
-0,5 in respecto de la versión anterior (el diagrama del MLP ocupa más alto que el de LightGBM) y
-la Tabla II tiene dos filas más. **Si Overleaf muestra 7 páginas de cuerpo, recortar primero V-D/V-E
-y luego III-D/III-E** (redundancia de prosa, nunca cifras), nunca las referencias, las figuras ni las
-tablas.
+análisis por rareza) sumaban **+176 palabras** (4.076). El recorte de este ciclo volvió a comprimir
+la prosa —frases más largas, repeticiones entre secciones, explicaciones ya presentes en otra
+sección y adjetivos innecesarios— **sin tocar ninguna cifra, figura, tabla ni referencia**, y dejó
+el cuerpo en **3.875 palabras contadas** (abstract incluido, 238 de abstract), de nuevo dentro del
+rango objetivo de 3.300–3.900. La Fig. 1 sigue 0,5 in más alta que en la versión de LightGBM y la
+Tabla II conserva sus dos filas más, así que el margen de página es pequeño. **Si Overleaf muestra
+7 páginas de cuerpo, recortar primero V-D/V-E y luego III-D/III-E** (redundancia de prosa, nunca
+cifras), nunca las referencias, las figuras ni las tablas.
 
 **Estimación de espacio usada** (geometría leída de `ieeeaccess.cls`: `\textwidth` 177,53 mm,
 `\columnwidth` 85,29 mm, `\textheight` 672 pt, cuerpo Times 10/12 pt ≈ 56 líneas por columna):
 el bloque de título+abstract, las 4 figuras y las 4 tablas consumen ≈ 2,3 páginas, de modo que en
-6 páginas caben ≈ 3.900 palabras de texto. El manuscrito tiene **4.076 palabras contadas**
-(≈ 3.950 renderizadas, descontando comandos y comentarios), es decir, **sin margen o con margen
-negativo**: el cuerpo puede ocupar las 6 páginas por completo o desbordar a la 7.ª, en cuyo caso
-aplica el recorte indicado arriba.
+6 páginas caben ≈ 3.900 palabras de texto. El manuscrito tiene **3.875 palabras contadas**
+(≈ 3.836 con la variante estricta que además elimina el contenido de las matemáticas inline),
+es decir, **dentro del objetivo y con poco margen**: el cuerpo debería ocupar las 6 páginas por
+completo, y un desbordamiento a la 7.ª exigiría el recorte indicado arriba.
 
 ## 4. Placeholders que hay que reemplazar antes de enviar
 
@@ -154,22 +155,39 @@ esa línea.
   significado de cada abreviatura (`fam. F1`, `sev. F1`, `wMAE`) está en el caption.
 - **Tabla III:** `F2 +codes`, `F3 +principal`, `F4 +chapters` son bloques acumulativos sobre `F0`;
   es la ablación del **modelo final** (M2), entrenada en los folds 1--3 y evaluada en el fold 4.
+- **Variabilidad unificada (diciembre de 2026).** El texto de variabilidad del manuscrito (§03 y
+  §06) usa **0,0094 en macro-F1 de familia y 0,0112 en el MAE del peso** para la ablación
+  regenerada: son las diferencias máximas entre las dos corridas de M2 registradas en
+  `reports/results/logs/03_evaluate.jsonl` (versionado). Las cifras 0,012 y 0,010 venían de una
+  tercera regeneración del verificador que no está en los logs del repositorio, por lo que se
+  descartaron y se unificaron en todos los documentos del proyecto.
+- **Bundle publicado y orden de la siembra.** El bundle de `models/final/` es el obtenido en la
+  corrida versionada y sus métricas son las que se reportan; se entrenó **antes** del arreglo del
+  orden de la siembra (el modelo se construía antes de fijar la semilla), de modo que su
+  inicialización siguió el estado global de la RNG del proceso y no puede reproducirse bit a bit.
+  Desde esa versión, el entrenamiento con la misma semilla y en el mismo dispositivo es
+  determinista, con la salvedad de que en GPU la variabilidad numérica entre corridas se mantiene
+  por el orden de las operaciones en coma flotante.
 - **Verificadores no incluidos en el zip:** el conteo de palabras y las comprobaciones de citas,
   etiquetas, `\input`, figuras y anchos de tabla se hicieron con scripts fuera del repositorio.
 
 ## 7. Cifras de validación (última corrida)
 
-- Cuerpo: **4.076 palabras contadas** — `main.tex` 427, I 338, II 457, III 1.144, IV 297, V 865,
-  VI 366, VII 182. Conteo reproducible (comentarios y matemáticas inline excluidos, tokens
-  restantes): el mismo conteo da **3.900** sobre la versión anterior del 22 de diciembre —las
-  3.899 declaradas entonces—, de modo que el aumento es de **+176 palabras** por las correcciones
-  documentales (protocolo del fold 0, variabilidad en GPU y de la ablación, comparación histórica
-  con M1 en el análisis por rareza y placeholder de Overleaf). Tablas: 675 palabras (captions +
-  celdas).
-- Abstract: 242 palabras (límite IEEE Access: 150–250), sin cambios.
+- Cuerpo: **3.875 palabras contadas** — `main.tex` 371, I 336, II 429, III 1.138, IV 255, V 850,
+  VI 338, VII 158. Conteo reproducible: se eliminan los comentarios LaTeX y las matemáticas inline,
+  se eliminan los nombres de comando y sus argumentos, y se cuentan las secuencias alfanuméricas
+  restantes; con esa convención el texto del 22 de diciembre daba 4.076 y el de hoy da 3.875
+  (**−201 palabras**). Con la variante estricta (que además no cuenta el contenido de las
+  matemáticas inline) el cuerpo mide 3.836: las dos variantes quedan por debajo del objetivo de
+  3.900. Tablas: 675 palabras (captions + celdas), fuera del cuerpo y sin cambios.
+- Abstract: 238 palabras (límite IEEE Access: 150–250).
 - `refs.bib`: 22 entradas, sin duplicados; **22 claves citadas, ninguna ausente y ninguna sin citar**.
-- 27 etiquetas y 9 `\ref`, ninguno colgante; los 11 `\input` y las 5 figuras existen.
+- 27 etiquetas y 16 `\ref` (los 9 originales más 7 referencias de sección añadidas al comprimir la
+  prosa), ninguno colgante; los 11 `\input` y las 5 figuras existen.
 - 4 figuras y 4 tablas en el cuerpo; balance de llaves 0 en todos los archivos; sin decimales con coma.
+- Barrido de decimales: las 293 cifras del texto (cuerpo + tablas) tienen origen en
+  `reports/results/`, `reports/eda/tables/`, `refs.bib` o `literature_matrix.md`; **0 sin origen**
+  (el `10.1109` del placeholder del DOI sí aparece en los DOI de `refs.bib`).
 - Cifras del texto cotejadas contra `reports/results/`: `metrics.json`, `tables/model_comparison.csv`,
   `tables/results_ablation.csv`, `tables/error_by_rarity.csv`, `tables/per_class_metrics.csv`,
   `learning_curves.json` y `models/final/metadata.json`.

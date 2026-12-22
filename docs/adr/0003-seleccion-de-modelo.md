@@ -33,14 +33,16 @@ macro-F1 de severidad, con consistencia jerárquica (el GRD predicho siempre es 
 familia-severidad válido).
 
 **Sobre qué métricas se decide:** el fold 0 no se usó para entrenar ni para ajustar
-hiperparámetros; la elección del modelo final se hace con las métricas de validación cruzada de los
-folds 1–4 (ADR 0003) y el fold 0 se evalúa una sola vez, al cierre, para reportar el desempeño del
-modelo elegido. Toda la iteración ocurre en los folds 1–4.
+hiperparámetros; el fold 0 se evalúa en los siete candidatos para alimentar la tabla comparativa
+que se publica, pero esa evaluación **no interviene** en la elección del modelo final, que se
+toma antes, con las métricas de validación cruzada de los folds 1–4 (ADR 0003). Toda la iteración
+ocurre en los folds 1–4.
 
 **Operacionalización:** suma de los tres términos (los tres en [0, 1]), con desempate
 por exact-match y luego por nombre del modelo. La puntuación y el ranking completo
 quedan en `reports/results/metrics.json` (`selection.ranking`) y en
-`reports/run_manifest.json`.
+`reports/run_manifest.json`, con `selection.source = "cv_folds_1_4"`: el ranking publicado es el
+de la validación cruzada, que es el que decide.
 
 **Modelo final: M2**, el MLP jerárquico de ADR 0001, con la configuración fijada por
 el plan (no hay búsqueda de hiperparámetros para los candidatos neuronales):
@@ -70,21 +72,37 @@ el plan (no hay búsqueda de hiperparámetros para los candidatos neuronales):
 | **M2** | **MLP jerárquico en PyTorch (trunk 6.231→256→128)** | **0,8533** | **0,6468** | **0,9156** | **0,5911** | **0,0719** |
 | M3 | LSTM del curso corregido (`Embedding` → `LSTM(32)`) | 0,5574 | 0,1510 | 0,8874 | 0,1536 | 0,1634 |
 
-### Ranking por el criterio de selección calculado sobre el fold 0 (artefacto publicado)
+### Ranking publicado: criterio de selección sobre la validación cruzada (artefacto publicado)
 
-Este es el ranking que quedó registrado en `reports/results/metrics.json` (`selection.ranking`),
-calculado sobre las métricas del fold 0 de test. La **decisión** se toma con las métricas de
-validación cruzada de los folds 1–4 (ver más abajo), con el mismo criterio.
+Este es el ranking que quedó registrado en `reports/results/metrics.json` (`selection.ranking`) y en
+`reports/run_manifest.json`, con `selection.source = "cv_folds_1_4"`: se calcula sobre las métricas
+de validación cruzada de los folds 1–4, que son las que **deciden**.
 
 | Puesto | Modelo | Exact-match | Macro-F1 combinado | Macro-F1 severidad | Suma |
 |---|---|---|---|---|---|
-| 1 | **M2** | 0,8533 | 0,5911 | 0,9156 | **2,3599** |
-| 2 | M1 | 0,7818 | 0,4503 | 0,9096 | 2,1417 |
-| 3 | B1 | 0,6691 | 0,3680 | 0,7621 | 1,7991 |
-| 4 | C1 | 0,6698 | 0,3004 | 0,7661 | 1,7362 |
-| 5 | B2 | 0,6316 | 0,2722 | 0,7281 | 1,6319 |
-| 6 | M3 | 0,5574 | 0,1536 | 0,8874 | 1,5984 |
-| 7 | B0 | 0,0540 | 0,0003 | 0,2226 | 0,2769 |
+| 1 | **M2** | 0,8290 | 0,5614 | 0,9070 | **2,2975** |
+| 2 | M1 | 0,7517 | 0,4063 | 0,8923 | 2,0502 |
+| 3 | B1 | 0,6425 | 0,3137 | 0,7387 | 1,6949 |
+| 4 | C1 | 0,6453 | 0,2694 | 0,7451 | 1,6598 |
+| 5 | B2 | 0,6136 | 0,2493 | 0,7085 | 1,5714 |
+| 6 | M3 | 0,4704 | 0,0987 | 0,8540 | 1,4231 |
+| 7 | B0 | 0,0563 | 0,0003 | 0,2229 | 0,2795 |
+
+### Referencia: el mismo criterio calculado sobre el fold 0 de test
+
+Estas puntuaciones **no deciden** —el fold 0 no interviene en la elección— y se conservan solo como
+referencia histórica. Con ellas el orden es el mismo, lo que confirma que la elección no depende
+del fold de test:
+
+| Modelo | Exact-match | Macro-F1 combinado | Macro-F1 severidad | Suma |
+|---|---|---|---|---|
+| M2 | 0,8533 | 0,5911 | 0,9156 | 2,3599 |
+| M1 | 0,7818 | 0,4503 | 0,9096 | 2,1417 |
+| B1 | 0,6691 | 0,3680 | 0,7621 | 1,7991 |
+| C1 | 0,6698 | 0,3004 | 0,7661 | 1,7362 |
+| B2 | 0,6316 | 0,2722 | 0,7281 | 1,6319 |
+| M3 | 0,5574 | 0,1536 | 0,8874 | 1,5984 |
+| B0 | 0,0540 | 0,0003 | 0,2226 | 0,2769 |
 
 ### Validación cruzada de 4 folds sobre el desarrollo (media ± sd)
 
@@ -101,10 +119,11 @@ validación cruzada de los folds 1–4 (ver más abajo), con el mismo criterio.
 La ventaja de M2 no es un artefacto del fold de test: aparece en los cuatro folds de
 desarrollo (exact-match 0,8290 ± 0,0051 frente a 0,7517 ± 0,0065 de M1).
 
-Aplicando el mismo criterio de selección (suma de exact-match + macro-F1 combinado + macro-F1 de
+Aplicando el criterio de selección (suma de exact-match + macro-F1 combinado + macro-F1 de
 severidad) sobre las métricas de CV, **M2 gana las tres**: exact-match 0,8290 frente a 0,7517 de
 M1, macro-F1 combinado 0,5614 frente a 0,4063 y macro-F1 de severidad 0,9070 frente a 0,8923. El
-ganador es, por tanto, el mismo con cualquiera de las dos referencias.
+ganador es, por tanto, el mismo con cualquiera de las dos referencias, y el ranking publicado es el
+de la CV (2,2975 frente a 2,0502 de M1).
 
 ## Trade-off honesto: M2 frente a M1
 
@@ -146,17 +165,26 @@ selección, no a mano.
 ## Limitaciones de la selección
 
 - **Reproducibilidad en GPU solo hasta precisión numérica.** En GPU la reproducibilidad es solo
-  numérica: comparando las dos corridas con la misma semilla
-  (`reports/results/logs/02_train_cv.jsonl` y `reports/results/logs/02_train_cv_run1.jsonl`), la
+  numérica: comparando las dos corridas con la misma semilla, ambas versionadas en
+  `reports/results/logs/02_train_cv.jsonl` y `reports/results/logs/02_train_cv_run1.jsonl`, la
   diferencia máxima por fold es de 0,008 en exact-match y 0,017 en macro-F1 de familia, de 0,017 y
   0,040 en el fold de test y de 0,0001 y 0,0003 en las métricas OOF agregadas; la ablación
-  regenerada varía hasta 0,012 en macro-F1 de familia y 0,010 en el MAE del peso. La variación
-  proviene de las reducciones no deterministas de CUDA y del redondeo al elegir la época de early
-  stopping. En CPU la reproducibilidad es exacta (lo verifica
-  `tests/test_nn.py::test_determinism_on_cpu_with_the_same_seed`). La **decisión es
-  robusta**: M2 gana el criterio en ambas corridas (2,3599 y 2,3175 frente a los
-  2,1417 de M1). Las dos corridas quedan en `reports/results/logs/02_train_cv.jsonl`
-  (publicada) y `reports/results/logs/02_train_cv_run1.jsonl` (anterior).
+  regenerada varía hasta 0,0094 en macro-F1 de familia y 0,0112 en el MAE del peso, cifras leídas del
+  log versionado `reports/results/logs/03_evaluate.jsonl` (las dos corridas de M2 registradas ahí).
+  La variación proviene de las reducciones no deterministas de CUDA y del redondeo al elegir la
+  época de early stopping. En CPU la reproducibilidad es exacta desde que se corrigió el orden de la
+  siembra (la semilla se fija antes de construir el modelo): lo verifican
+  `tests/test_nn.py::test_initial_weights_depend_only_on_the_model_seed` y
+  `::test_trained_weights_are_reproducible_with_the_same_seed`. La **decisión es robusta**: M2 gana
+  el criterio en ambas corridas (2,2975 frente a los 2,0502 de M1 en el ranking de CV; 2,3599 frente
+  a 2,1417 si se calcula sobre el fold 0, que es solo referencia).
+- **El bundle publicado se entrenó antes del arreglo del orden de la siembra.** El bundle de
+  `models/final/hierarchical_model.joblib` es el artefacto de la corrida versionada y sus métricas
+  son las que se reportan, pero se entrenó antes de que la semilla se fijara antes de construir el
+  modelo: su inicialización siguió el estado global de la RNG del proceso y ese artefacto concreto
+  no puede reproducirse bit a bit desde su inicialización. Desde esa versión, el entrenamiento con
+  la misma semilla y en el mismo dispositivo es determinista, con la salvedad de que en GPU la
+  variabilidad numérica entre corridas se mantiene por el orden de las operaciones en coma flotante.
 - **Sin búsqueda de hiperparámetros para M2 y M3.** La arquitectura, el optimizador y el
   early stopping son los fijados por el plan; solo se eligieron las épocas del
   reentrenamiento final (mediana de las mejores de los 4 folds). Una búsqueda mayor
